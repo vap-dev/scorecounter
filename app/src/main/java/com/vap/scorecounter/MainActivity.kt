@@ -3,14 +3,16 @@ package com.vap.scorecounter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.vap.scorecounter.ui.games.GameListScreen
+import com.vap.scorecounter.ui.games.GameListViewModel
+import com.vap.scorecounter.ui.setup.GameSetupScreen
 import com.vap.scorecounter.ui.theme.AppTheme
 
 class MainActivity : ComponentActivity() {
@@ -18,20 +20,29 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             AppTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    MainScreen(modifier = Modifier.padding(innerPadding))
+                val container = (LocalContext.current.applicationContext as ScoreCounterApplication).container
+                val navController = rememberNavController()
+                NavHost(navController = navController, startDestination = "games") {
+                    composable("games") {
+                        val viewModel: GameListViewModel = viewModel(
+                            factory = viewModelFactory {
+                                initializer { GameListViewModel(container.gameRepository) }
+                            }
+                        )
+                        GameListScreen(
+                            viewModel = viewModel,
+                            onGameClick = { id -> navController.navigate("setup/$id") }
+                        )
+                    }
+                    composable("setup/{gameId}") { entry ->
+                        val gameId = entry.arguments?.getString("gameId")?.toLongOrNull() ?: 0L
+                        GameSetupScreen(
+                            gameId = gameId,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-fun MainScreen(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(text = "Готово к разработке")
     }
 }
