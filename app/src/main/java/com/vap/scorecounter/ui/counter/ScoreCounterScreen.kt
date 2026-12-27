@@ -50,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,7 +72,8 @@ import com.vap.scorecounter.ui.theme.toPlayerColor
 fun ScoreCounterScreen(
     viewModel: ScoreCounterViewModel,
     onBack: () -> Unit,
-    onFinished: () -> Unit
+    onFinished: () -> Unit,
+    onHistory: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -110,6 +113,15 @@ fun ScoreCounterScreen(
                     }
                     IconButton(onClick = viewModel::resetScores) {
                         Icon(Icons.Default.Refresh, contentDescription = "Сбросить счётчики")
+                    }
+                    IconButton(onClick = onHistory) {
+                        Text(
+                            text = "🕘",
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.semantics {
+                                contentDescription = "История"
+                            }
+                        )
                     }
                     IconButton(onClick = { showFinishDialog = true }) {
                         Text(

@@ -23,12 +23,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -53,10 +55,15 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vap.scorecounter.BuildConfig
+import com.vap.scorecounter.R
 import com.vap.scorecounter.data.GameSummary
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -65,25 +72,37 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val DeleteRevealWidth = 80.dp
-private val DeleteButtonWidth = 72.dp
+private val SwipeRevealWidth = 80.dp
+private val SwipeButtonWidth = 72.dp
 private val GameCardShape = RoundedCornerShape(12.dp)
 private val DeleteBackground = Color(0xFFF2546B)
+private val HistoryBackground = Color(0xFF3B82F6)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GameListScreen(
     viewModel: GameListViewModel,
-    onGameClick: (Long) -> Unit
+    onGameClick: (Long) -> Unit,
+    onHistoryClick: (Long) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showInfoDialog by remember { mutableStateOf(false) }
     var gameName by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<GameSummary?>(null) }
     var openGameId by remember { mutableStateOf<Long?>(null) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Игры") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Игры") },
+                actions = {
+                    IconButton(onClick = { showInfoDialog = true }) {
+                        Icon(Icons.Default.Info, contentDescription = "О приложении")
+                    }
+                }
+            )
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(onClick = { showCreateDialog = true }) {
                 Icon(Icons.Default.Add, contentDescription = null)
@@ -110,6 +129,10 @@ fun GameListScreen(
                     onGameClick = { gameId ->
                         openGameId = null
                         onGameClick(gameId)
+                    },
+                    onHistoryClick = { gameId ->
+                        openGameId = null
+                        onHistoryClick(gameId)
                     },
                     onDeleteRequest = { pendingDelete = it }
                 )
@@ -187,6 +210,26 @@ fun GameListScreen(
             }
         )
     }
+
+    if (showInfoDialog) {
+        AlertDialog(
+            onDismissRequest = { showInfoDialog = false },
+            title = { Text("О приложении") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    InfoRow(label = "Приложение", value = stringResource(R.string.app_name))
+                    InfoRow(label = "Разработчик", value = BuildConfig.DEVELOPER_NAME)
+                    InfoRow(label = "Версия", value = BuildConfig.VERSION_NAME)
+                    InfoRow(label = "Время сборки", value = formatBuildTime(BuildConfig.BUILD_TIME))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showInfoDialog = false }) {
+                    Text("Закрыть")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -210,6 +253,7 @@ private fun GameList(
     onOpenGame: (Long) -> Unit,
     onCloseGame: (Long) -> Unit,
     onGameClick: (Long) -> Unit,
+    onHistoryClick: (Long) -> Unit,
     onDeleteRequest: (GameSummary) -> Unit
 ) {
     LazyColumn(
@@ -224,6 +268,7 @@ private fun GameList(
                 onOpen = { onOpenGame(game.id) },
                 onClose = { onCloseGame(game.id) },
                 onGameClick = { onGameClick(game.id) },
+                onHistoryClick = { onHistoryClick(game.id) },
                 onDeleteRequest = { onDeleteRequest(game) }
             )
         }
@@ -237,9 +282,10 @@ private fun SwipeRevealGameCard(
     onOpen: () -> Unit,
     onClose: () -> Unit,
     onGameClick: () -> Unit,
+    onHistoryClick: () -> Unit,
     onDeleteRequest: () -> Unit
 ) {
-    val revealPx = with(LocalDensity.current) { DeleteRevealWidth.toPx() }
+    val revealPx = with(LocalDensity.current) { SwipeRevealWidth.toPx() }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var offsetX by remember { mutableFloatStateOf(0f) }
@@ -250,6 +296,7 @@ private fun SwipeRevealGameCard(
     val currentOnOpen by rememberUpdatedState(onOpen)
     val currentOnClose by rememberUpdatedState(onClose)
     val currentOnGameClick by rememberUpdatedState(onGameClick)
+    val currentOnHistoryClick by rememberUpdatedState(onHistoryClick)
     val currentOnDeleteRequest by rememberUpdatedState(onDeleteRequest)
 
     fun animateOffsetTo(target: Float) {
@@ -266,7 +313,11 @@ private fun SwipeRevealGameCard(
     }
 
     fun settle() {
-        val target = if (offsetX <= -revealPx / 2f) -revealPx else 0f
+        val target = when {
+            offsetX <= -revealPx / 2f -> -revealPx
+            offsetX >= revealPx / 2f -> revealPx
+            else -> 0f
+        }
         animateOffsetTo(target)
         if (target == 0f) currentOnClose() else currentOnOpen()
     }
@@ -289,12 +340,36 @@ private fun SwipeRevealGameCard(
         Row(
             modifier = Modifier
                 .matchParentSize(),
-            horizontalArrangement = Arrangement.End
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(DeleteButtonWidth)
+                    .width(SwipeButtonWidth)
+                    .clip(GameCardShape)
+                    .background(HistoryBackground)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = "Открыть историю"
+                    ) {
+                        animateOffsetTo(0f)
+                        currentOnClose()
+                        currentOnHistoryClick()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "🕘",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics {
+                        contentDescription = "История"
+                    }
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(SwipeButtonWidth)
                     .clip(GameCardShape)
                     .background(DeleteBackground)
                     .clickable(
@@ -335,8 +410,8 @@ private fun SwipeRevealGameCard(
                             change.consume()
                             animationJob?.cancel()
                             offsetX = (offsetX + dragAmount.x)
-                                .coerceIn(-revealPx, 0f)
-                            if (offsetX < 0f) currentOnOpen()
+                                .coerceIn(-revealPx, revealPx)
+                            if (offsetX != 0f) currentOnOpen()
                         }
                     )
                 }
@@ -382,3 +457,21 @@ private fun SwipeRevealGameCard(
 private fun formatLastPlayed(timestamp: Long): String =
     if (timestamp == 0L) "Ещё не играли"
     else SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(timestamp))
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Column {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge
+        )
+    }
+}
+
+private fun formatBuildTime(timestamp: Long): String =
+    SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(timestamp))

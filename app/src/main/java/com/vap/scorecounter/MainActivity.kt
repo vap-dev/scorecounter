@@ -14,6 +14,10 @@ import com.vap.scorecounter.ui.games.GameListScreen
 import com.vap.scorecounter.ui.games.GameListViewModel
 import com.vap.scorecounter.ui.counter.ScoreCounterScreen
 import com.vap.scorecounter.ui.counter.ScoreCounterViewModel
+import com.vap.scorecounter.ui.history.HistoryDetailScreen
+import com.vap.scorecounter.ui.history.HistoryDetailViewModel
+import com.vap.scorecounter.ui.history.HistoryScreen
+import com.vap.scorecounter.ui.history.HistoryViewModel
 import com.vap.scorecounter.ui.setup.GameSetupScreen
 import com.vap.scorecounter.ui.setup.GameSetupViewModel
 import com.vap.scorecounter.ui.theme.AppTheme
@@ -34,7 +38,8 @@ class MainActivity : ComponentActivity() {
                         )
                         GameListScreen(
                             viewModel = viewModel,
-                            onGameClick = { id -> navController.navigate("setup/$id") }
+                            onGameClick = { id -> navController.navigate("setup/$id") },
+                            onHistoryClick = { id -> navController.navigate("history/$id") }
                         )
                     }
                     composable("setup/{gameId}") { entry ->
@@ -54,6 +59,7 @@ class MainActivity : ComponentActivity() {
                         GameSetupScreen(
                             viewModel = viewModel,
                             onBack = { navController.popBackStack() },
+                            onHistory = { navController.navigate("history/$gameId") },
                             onStarted = { id ->
                                 // setup остаётся в стеке: back со счёта должен
                                 // возвращать в меню этой игры, а не в список игр.
@@ -80,7 +86,43 @@ class MainActivity : ComponentActivity() {
                             onBack = { navController.popBackStack() },
                             onFinished = {
                                 navController.popBackStack("games", inclusive = false)
+                            },
+                            onHistory = { navController.navigate("history/$gameId") }
+                        )
+                    }
+                    composable("history/{gameId}") { entry ->
+                        val gameId = entry.arguments?.getString("gameId")?.toLongOrNull() ?: 0L
+                        val viewModel: HistoryViewModel = viewModel(
+                            factory = viewModelFactory {
+                                initializer {
+                                    HistoryViewModel(
+                                        gameId = gameId,
+                                        historyRepository = container.historyRepository
+                                    )
+                                }
                             }
+                        )
+                        HistoryScreen(
+                            viewModel = viewModel,
+                            onBack = { navController.popBackStack() },
+                            onOpenRecord = { id -> navController.navigate("history/detail/$id") }
+                        )
+                    }
+                    composable("history/detail/{historyId}") { entry ->
+                        val historyId = entry.arguments?.getString("historyId")?.toLongOrNull() ?: 0L
+                        val viewModel: HistoryDetailViewModel = viewModel(
+                            factory = viewModelFactory {
+                                initializer {
+                                    HistoryDetailViewModel(
+                                        historyId = historyId,
+                                        historyRepository = container.historyRepository
+                                    )
+                                }
+                            }
+                        )
+                        HistoryDetailScreen(
+                            viewModel = viewModel,
+                            onBack = { navController.popBackStack() }
                         )
                     }
                 }
