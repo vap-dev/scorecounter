@@ -30,6 +30,24 @@ class GamePlayerRepository(
         )
     }
 
+    /**
+     * Синхронизирует состав игры с выбранными профилями.
+     * Новым игрокам ставится [initialScore], отсутствующие в выборе удаляются.
+     */
+    suspend fun syncPlayers(gameId: Long, profiles: List<PlayerProfileEntity>, initialScore: Int) {
+        database.withTransaction {
+            val existing = gamePlayerDao.getByGame(gameId)
+            val wantedProfileIds = profiles.map { it.id }.toSet()
+            existing
+                .filter { it.profileId == null || it.profileId !in wantedProfileIds }
+                .forEach { gamePlayerDao.deleteById(it.id) }
+
+            val existingProfileIds = existing.mapNotNull { it.profileId }.toSet()
+            val missing = profiles.filter { it.id !in existingProfileIds }
+            if (missing.isNotEmpty()) addPlayers(gameId, missing, initialScore)
+        }
+    }
+
     suspend fun changeScore(playerId: Long, delta: Int) {
         val player = gamePlayerDao.getById(playerId) ?: return
         gamePlayerDao.updateScore(playerId, player.score + delta)

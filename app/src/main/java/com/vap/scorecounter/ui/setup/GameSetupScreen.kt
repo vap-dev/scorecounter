@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -23,19 +24,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -49,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,8 +75,8 @@ fun GameSetupScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showCreateDialog by remember { mutableStateOf(false) }
-
     val error = (uiState as? GameSetupUiState.Content)?.error
+
     LaunchedEffect(error) {
         if (error != null) {
             snackbarHostState.showSnackbar(error, duration = SnackbarDuration.Short)
@@ -142,17 +148,30 @@ private fun GameSetupContent(
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        Text(
-            text = "Выбрано: ${state.selectedIds.size} из $MAX_PLAYERS",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        // Заголовок с количеством выбранных участников
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Участники",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                text = "Выбрано: ${state.selectedIds.size} из $MAX_PLAYERS",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (state.profiles.isEmpty()) {
                 item {
@@ -167,34 +186,50 @@ private fun GameSetupContent(
                 ProfileRow(
                     profile = profile,
                     selected = profile.id in state.selectedIds,
-                    enabled = !state.hasPlayers,
                     onToggle = { onToggleProfile(profile.id) }
                 )
             }
         }
 
-        if (!state.hasPlayers) {
-            TextButton(
-                onClick = onAddProfile,
-                enabled = state.selectedIds.size < MAX_PLAYERS
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
-                Text("Добавить нового участника")
-            }
+        // Кнопка добавления всегда видна
+        OutlinedButton(
+            onClick = onAddProfile,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = Icons.Default.Person,
+                contentDescription = null
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("Добавить нового участника")
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
         }
 
-        NumberField(
+        Spacer(Modifier.height(12.dp))
+
+        // Поле "Стартовый счёт": надпись, −, поле, +
+        NumberRow(
             label = "Стартовый счёт",
             value = state.initialScore,
             onValueChange = onInitialScoreChange
         )
-        NumberField(
+
+        Spacer(Modifier.height(8.dp))
+
+        // Поле "Шаг изменения": надпись, −, поле, +
+        NumberRow(
             label = "Шаг изменения",
             value = state.stepSize,
             onValueChange = onStepSizeChange
         )
+
         Spacer(Modifier.height(12.dp))
+
         Button(
             onClick = onStart,
             modifier = Modifier
@@ -210,38 +245,50 @@ private fun GameSetupContent(
 private fun ProfileRow(
     profile: PlayerProfileEntity,
     selected: Boolean,
-    enabled: Boolean,
     onToggle: () -> Unit
 ) {
-    Row(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, onClick = onToggle)
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clip(RoundedCornerShape(12.dp)),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
     ) {
-        Checkbox(
-            checked = selected,
-            onCheckedChange = { onToggle() },
-            enabled = enabled
-        )
-        Spacer(Modifier.width(8.dp))
-        PlayerAvatar(
-            avatarResId = profile.avatarResId,
-            colorHex = profile.colorHex,
-            size = 40.dp
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = profile.name,
-            style = MaterialTheme.typography.titleMedium
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = selected,
+                    role = Role.Switch,
+                    onValueChange = { onToggle() }
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PlayerAvatar(
+                avatarResId = profile.avatarResId,
+                colorHex = profile.colorHex,
+                size = 40.dp
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = profile.name,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f)
+            )
+            // Переключение обрабатывает вся строка, чтобы тап по имени тоже работал.
+            Switch(
+                checked = selected,
+                onCheckedChange = null
+            )
+        }
     }
 }
 
 @Composable
-private fun NumberField(
+private fun NumberRow(
     label: String,
     value: Int,
     onValueChange: (Int) -> Unit
@@ -255,6 +302,27 @@ private fun NumberField(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Надпись слева
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f)
+        )
+
+        // Кнопка "−"
+        IconButton(
+            onClick = { onValueChange(value - 1) },
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Text("−", style = MaterialTheme.typography.titleLarge)
+        }
+
+        Spacer(Modifier.width(8.dp))
+
+        // Поле ввода
         OutlinedTextField(
             value = text,
             onValueChange = { raw ->
@@ -264,15 +332,22 @@ private fun NumberField(
                 text = filtered
                 filtered.toIntOrNull()?.let(onValueChange)
             },
-            label = { Text(label) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.width(80.dp),
+            textStyle = MaterialTheme.typography.bodyLarge
         )
-        IconButton(onClick = { onValueChange(value - 1) }) {
-            Text("−", style = MaterialTheme.typography.titleLarge)
-        }
-        IconButton(onClick = { onValueChange(value + 1) }) {
+
+        Spacer(Modifier.width(8.dp))
+
+        // Кнопка "+"
+        IconButton(
+            onClick = { onValueChange(value + 1) },
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
             Text("+", style = MaterialTheme.typography.titleLarge)
         }
     }
@@ -364,10 +439,14 @@ private fun CreateProfileDialog(
             TextButton(
                 onClick = { onCreate(name, colorHex, avatarResId) },
                 enabled = name.isNotBlank()
-            ) { Text("Создать") }
+            ) {
+                Text("Создать")
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) {
+                Text("Отмена")
+            }
         }
     )
 }

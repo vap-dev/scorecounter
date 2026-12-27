@@ -85,7 +85,6 @@ class GameSetupViewModel(
 
     fun toggleProfile(profileId: Long) {
         val content = uiState.value as? GameSetupUiState.Content ?: return
-        if (content.hasPlayers) return
 
         if (profileId in content.selectedIds) {
             selectedIds.value = content.selectedIds - profileId
@@ -114,7 +113,6 @@ class GameSetupViewModel(
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         val content = uiState.value as? GameSetupUiState.Content ?: return
-        if (content.hasPlayers) return
         if (content.selectedIds.size >= MAX_PLAYERS) {
             error.value = MAX_PLAYERS_ERROR
             return
@@ -135,10 +133,6 @@ class GameSetupViewModel(
             error.value = "Игра не найдена"
             return
         }
-        if (content.hasPlayers) {
-            onStarted(gameId)
-            return
-        }
         if (starting) return
 
         val chosen = content.profiles.filter { it.id in content.selectedIds }
@@ -154,7 +148,10 @@ class GameSetupViewModel(
         starting = true
         viewModelScope.launch {
             try {
-                gamePlayerRepository.addPlayers(gameId, chosen, content.initialScore)
+                // Для новой игры просто добавляем выбранных, для уже начатой —
+                // приводим состав game_players к выбранным профилям (добавляем новых
+                // и убираем отключённых).
+                gamePlayerRepository.syncPlayers(gameId, chosen, content.initialScore)
                 settingsRepository.setStepSize(content.stepSize)
                 gameRepository.touchLastPlayed(gameId)
                 onStarted(gameId)
