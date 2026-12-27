@@ -9,11 +9,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * v2: профили и история; v3: профили удалены, состав игроков только в game_players,
  * добавлен games.startedAt; v4: в game_players добавлен isActive (SPEC 2.2.2);
  * v5: в games добавлен initialScore — стартовый счёт конкретной игры для сброса.
- * Полная цепочка миграций 1→2→3→4→5 сохраняет данные установленных сборок.
+ * v6: в games добавлен stepSize — шаг изменения очков конкретной игры.
+ * Полная цепочка миграций 1→2→3→4→5→6 сохраняет данные установленных сборок.
  */
 @Database(
     entities = [GameEntity::class, GamePlayerEntity::class, HistoryEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -133,6 +134,14 @@ abstract class AppDatabase : RoomDatabase() {
                         "WHERE gp.gameId = games.id ORDER BY gp.id LIMIT 1), " +
                         "0)"
                 )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // NULL означает «шаг ещё не сохранён» — для таких игр
+                // продолжает действовать общий шаг из настроек приложения.
+                db.execSQL("ALTER TABLE `games` ADD COLUMN `stepSize` INTEGER")
             }
         }
     }

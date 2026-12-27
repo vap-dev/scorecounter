@@ -24,17 +24,17 @@ class GameRepository(
      * Старт новой сессии: сбрасываем счета к стартовому счёту и фиксируем
      * начало сессии одной транзакцией. История здесь не создаётся.
      */
-    suspend fun startSession(gameId: Long, initialScore: Int) {
+    suspend fun startSession(gameId: Long, initialScore: Int, stepSize: Int) {
         val now = System.currentTimeMillis()
         database.withTransaction {
             gamePlayerDao.resetScores(gameId, initialScore)
-            gameDao.startSession(gameId, now, initialScore)
+            gameDao.startSession(gameId, now, initialScore, stepSize)
         }
     }
 
     /** Продолжение активной сессии: текущие счета не изменяются. */
-    suspend fun continueSession(gameId: Long, initialScore: Int) =
-        gameDao.continueSession(gameId, System.currentTimeMillis(), initialScore)
+    suspend fun continueSession(gameId: Long, initialScore: Int, stepSize: Int) =
+        gameDao.continueSession(gameId, System.currentTimeMillis(), initialScore, stepSize)
 
     suspend fun getGame(id: Long): GameEntity? = gameDao.getById(id)
 

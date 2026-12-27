@@ -29,16 +29,17 @@ interface GameDao {
     /** Старт новой сессии: фиксирует начало, время и стартовый счёт игры. */
     @Query(
         "UPDATE games SET startedAt = :ts, " +
-            "lastPlayedAt = :ts, initialScore = :initialScore WHERE id = :id"
+            "lastPlayedAt = :ts, initialScore = :initialScore, " +
+            "stepSize = :stepSize WHERE id = :id"
     )
-    suspend fun startSession(id: Long, ts: Long, initialScore: Int)
+    suspend fun startSession(id: Long, ts: Long, initialScore: Int, stepSize: Int)
 
     /** Продолжение активной сессии: время и стартовый счёт, без перезапуска. */
     @Query(
         "UPDATE games SET lastPlayedAt = :ts, " +
-            "initialScore = :initialScore WHERE id = :id"
+            "initialScore = :initialScore, stepSize = :stepSize WHERE id = :id"
     )
-    suspend fun continueSession(id: Long, ts: Long, initialScore: Int)
+    suspend fun continueSession(id: Long, ts: Long, initialScore: Int, stepSize: Int)
 
     /** Завершение сессии: после него setup снова показывает «Начать». */
     @Query("UPDATE games SET startedAt = NULL WHERE id = :id")

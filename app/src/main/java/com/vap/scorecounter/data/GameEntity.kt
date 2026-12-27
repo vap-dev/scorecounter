@@ -14,7 +14,12 @@ data class GameEntity(
     val lastPlayedAt: Long,
     val startedAt: Long? = null,
     /** Стартовый счёт, сохранённый для этой игры при «Начать/Продолжить». */
-    val initialScore: Int = 0
+    val initialScore: Int = 0,
+    /**
+     * Шаг изменения очков для этой игры. null — значение ещё не задавали,
+     * используется общий шаг из настроек приложения.
+     */
+    val stepSize: Int? = null
 )
 
 @Entity(

@@ -33,13 +33,13 @@ class ScoreCounterViewModel(
         gamePlayerRepository.observeActivePlayers(gameId),
         settingsRepository.stepSize,
         combine(query, error) { q, e -> q to e }
-    ) { game, loaded, players, stepSize, queryAndError ->
+    ) { game, loaded, players, settingsStepSize, queryAndError ->
         if (!loaded) return@combine ScoreCounterUiState.Loading
 
         ScoreCounterUiState.Content(
             gameName = game?.name.orEmpty(),
             players = players,
-            stepSize = stepSize,
+            stepSize = game?.stepSize ?: settingsStepSize,
             query = queryAndError.first,
             error = if (game == null) "Игра не найдена" else queryAndError.second
         )

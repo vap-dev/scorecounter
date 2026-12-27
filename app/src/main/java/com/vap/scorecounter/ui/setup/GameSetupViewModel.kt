@@ -52,10 +52,8 @@ class GameSetupViewModel(
         if (!loaded) return@combine GameSetupUiState.Loading
 
         // У начатой игры показываем её сохранённый стартовый счёт.
-        // Для новой игры — значение по умолчанию из DataStore.
-        // Для новой игры — значение по умолчанию из DataStore. Для игры,
-        // которая уже запускалась (в том числе после завершения) — её
-        // сохранённый стартовый счёт.
+        // Для игры, которая уже запускалась (в том числе после завершения) —
+        // её сохранённый стартовый счёт, иначе значение из DataStore.
         val savedInitialScore = game
             ?.takeIf { it.startedAt != null || it.lastPlayedAt > 0L }
             ?.initialScore
@@ -63,7 +61,7 @@ class GameSetupViewModel(
             gameName = game?.name.orEmpty(),
             players = players,
             initialScore = inputs.initialScore ?: savedInitialScore ?: settings.first,
-            stepSize = inputs.stepSize ?: settings.second,
+            stepSize = inputs.stepSize ?: game?.stepSize ?: settings.second,
             started = game?.startedAt != null,
             error = if (game == null) "Игра не найдена" else inputs.error
         )
@@ -162,17 +160,18 @@ class GameSetupViewModel(
         viewModelScope.launch {
             try {
                 if (content.started) {
-                    gameRepository.continueSession(gameId, content.initialScore)
+                    gameRepository.continueSession(gameId, content.initialScore, content.stepSize)
                 } else {
                     // «Начать» — новая сессия, поэтому счета сбрасываются
                     // к стартовому значению. При «Продолжить» — нет.
-                    gameRepository.startSession(gameId, content.initialScore)
+                    gameRepository.startSession(gameId, content.initialScore, content.stepSize)
                 }
                 // setup остаётся в стеке под счётом, поэтому после старта
                 // обновляем локальную копию игры, чтобы при возврате была
                 // кнопка «Продолжить» и сохранённый стартовый счёт.
                 game.value = gameRepository.getGame(gameId) ?: game.value
-                settingsRepository.setStepSize(content.stepSize)
+                // Шаг привязан к игре: в глобальные настройки его не пишем,
+                // иначе он менялся бы и у других игр без своего значения.
                 settingsRepository.setInitialScore(content.initialScore)
                 onStarted(gameId)
             } finally {

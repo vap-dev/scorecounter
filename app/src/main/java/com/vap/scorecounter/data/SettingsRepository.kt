@@ -8,8 +8,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Настройки приложения в DataStore (SPEC 3.3): шаг изменения очков и
- * стартовое значение очков. Значения по умолчанию: 1 и 0.
+ * Настройки приложения в DataStore (SPEC 3.3): значения по умолчанию для
+ * шага изменения очков и стартового счёта. Значения по умолчанию: 1 и 0.
+ * Шаг конкретной игры хранится в GameEntity.stepSize; глобальный шаг
+ * используется только для игр, у которых он ещё не сохранён.
  */
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
