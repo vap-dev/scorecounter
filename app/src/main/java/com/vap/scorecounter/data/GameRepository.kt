@@ -17,6 +17,8 @@ class GameRepository(private val gameDao: GameDao) {
 
     suspend fun touchLastPlayed(gameId: Long) = gameDao.updateLastPlayed(gameId, System.currentTimeMillis())
 
+    suspend fun markStarted(gameId: Long) = gameDao.markStarted(gameId, System.currentTimeMillis())
+
     suspend fun getGame(id: Long): GameEntity? = gameDao.getById(id)
 
     /** Удаление игры: game_players и history удаляются CASCADE (SPEC 3.3). */

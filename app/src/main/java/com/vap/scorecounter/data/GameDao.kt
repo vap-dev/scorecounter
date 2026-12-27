@@ -29,6 +29,9 @@ interface GameDao {
     @Query("UPDATE games SET lastPlayedAt = :ts WHERE id = :id")
     suspend fun updateLastPlayed(id: Long, ts: Long)
 
+    @Query("UPDATE games SET startedAt = :ts, lastPlayedAt = :ts WHERE id = :id")
+    suspend fun markStarted(id: Long, ts: Long)
+
     @Query("DELETE FROM games WHERE id = :id")
     suspend fun deleteById(id: Long)
 }

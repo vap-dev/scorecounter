@@ -79,6 +79,7 @@ games  ──────────────► setup/{gameId} ────
   - Если список пуст → по центру кнопка «Создать игру».
   - Если есть игры → `LazyColumn` карточек (название, дата последней игры, кол-во игроков). Сверху/снизу FAB «Новая игра».
   - Тап по игре → `setup/{gameId}`.
+  - Долгое нажатие + сдвиг карточки влево открывает справа красную кнопку удаления. Нажатие на кнопку → подтверждение → удаление игры (игроки и история удаляются каскадно). Свайп вправо или тап по другой карточке закрывает кнопку. Без долгого нажатия тап по карточке по-прежнему открывает игру.
   - «Создать игру» / «Новая игра» → диалог ввода названия (TextField, кнопки «Отмена» / «Создать»). После создания — сразу `setup/{newGameId}`.
 - **Данные:** `games` отсортированы по `lastPlayedAt DESC`.
 
@@ -97,15 +98,16 @@ games  ──────────────► setup/{gameId} ────
   ```
 - **Поведение:**
   - Заголовок — название игры.
-  - `LazyColumn` — **состав игроков этой игры** (`game_players`), без чекбоксов. Каждая строка: аватар, имя, цвет, текущий счёт. Тап по строке → `PlayerEditDialog` (Edit) с кнопкой «Удалить».
+  - `LazyColumn` — **состав игроков этой игры** (`game_players`). Каждая строка: аватар, имя и `Switch` участия (`isActive`). Тап по строке → `PlayerEditDialog` (Edit) с кнопкой «Удалить». Текущий счёт в настройке **не показывается**: он появляется только на экране счёта после старта.
   - Кнопка «Добавить участника» → `PlayerEditDialog` (Create). При сохранении:
     - проверка лимита: `count(gameId) >= 15` → `Snackbar` «Максимум 15 участников», диалог не сохраняется;
-    - иначе создаётся строка `game_players` c `score = initialScore` и `initialScore = initialScore` (текущее значение поля).
+    - иначе создаётся строка `game_players` c `score = initialScore`, `initialScore = initialScore` (текущее значение поля) и `isActive = true`.
+  - `Switch` строки меняет `game_players.isActive`. Выключенный игрок остаётся в составе игры и настройке, но не показывается на экране счёта и не попадает в снимок истории.
   - Поля `initialScore` (по умолчанию из DataStore) и `stepSize` (по умолчанию из DataStore) — `OutlinedTextField` с числовым вводом + кнопки −/+.
-    - `initialScore` применяется к **новым** добавляемым игрокам. Изменение поля не переписывает `initialScore` уже добавленных игроков (для них значение зафиксировано при добавлении).
+    - `initialScore` применяется к **новым** добавляемым игрокам. Изменение поля не переписывает `initialScore` уже добавленных игроков (для них значение зафиксировано при добавлении). При нажатии «Начать/Продолжить» значение сохраняется в DataStore, чтобы новые участники, добавленные на экране счёта, тоже получали его.
     - `stepSize` — глобальный, пишется в DataStore (как и в `SettingsScreen`).
   - Кнопка внизу:
-    - `players.isEmpty()` → disabled, подпись «Начать».
+    - нет активных игроков (`players.none { it.isActive }`) → disabled, подпись «Начать».
     - `!started` → «Начать»: `GameRepository.markStarted(gameId)` (ставит `startedAt` + `lastPlayedAt`), переход на `counter/{gameId}`.
     - `started` → «Продолжить»: `GameRepository.touchLastPlayed(gameId)`, переход на `counter/{gameId}` без пересоздания.
   - Системный back → `games`.
@@ -116,9 +118,10 @@ games  ──────────────► setup/{gameId} ────
 - **TopAppBar:**
   - `title = gameName`
   - actions: `+` (открывает `PlayerEditDialog` в режиме Create), `↻` (сброс), `🏁` (Завершить игру), `History` (иконка часов/списка), `⋮` (меню → «Настройки»).
-- **Адаптивность** (по `players.size`):
+- **Состав:** на экран попадают только активные игроки (`isActive = true`).
+- **Адаптивность** (по числу активных игроков):
   - **1 игрок:** `Column` на весь экран, фон = `colorHex` игрока, счёт `displayLarge` (≈ 72 sp), кнопки `−`/`+` размером ≥ 72.dp. Шапка: аватар + имя (тап → `PlayerEditDialog` Edit).
-  - **2 игрока:** `Row` из двух `Column` весом 1 каждый, фон = цвет игрока. В каждом: шапка (аватар, имя), счёт `displayMedium`, кнопки `−`/`+` ≥ 72.dp.
+  - **2 игрока:** `Column` из двух карточек стопкой, весом 1 каждая, фон = цвет игрока. В каждой: шапка (аватар, имя), счёт `displayMedium`, кнопки `−`/`+` ≥ 72.dp.
   - **3–15 игроков:** `LazyColumn`. Сверху `OutlinedTextField` «Search players…» (фильтр по имени, case-insensitive). Строка: аватар (тап → `PlayerEditDialog` Edit), имя, `−` (≥48.dp), счёт, `+` (≥48.dp). Фон строки = `colorHex` игрока.
 - **Цвет текста/кнопок** на фоне игрока — вычисляется по яркости `colorHex` (`Color.luminance() > 0.5` → тёмный текст, иначе светлый).
 - **Действия:**
@@ -199,7 +202,7 @@ games  ──────────────► setup/{gameId} ────
 
 ### 3.1. Room
 
-**База:** `AppDatabase` (version 1, `exportSchema = false`).
+**База:** `AppDatabase` (version 4, `exportSchema = false`). Миграции 1→2→3→4 сохраняют данные: в v2 добавляются профили и история, в v3 профили удаляются и добавляется `games.startedAt`, в v4 — `game_players.isActive`.
 
 #### `GameEntity` → `games`
 | Поле | Тип | Примечание |
@@ -221,6 +224,7 @@ games  ──────────────► setup/{gameId} ────
 | `customAvatarUri` | `String?` | заглушка, всегда `null` в v1 |
 | `score` | `Int` | текущий счёт |
 | `initialScore` | `Int` | значение для сброса в этой игре (фиксируется при добавлении игрока) |
+| `isActive` | `Boolean` | участие в текущей партии; по умолчанию `true` |
 
 > Таблица `player_profiles`, поле `profileId`, `PlayerProfileEntity`, `PlayerProfileDao` **удалены**. Глобального пула профилей нет.
 
@@ -276,7 +280,7 @@ suspend fun setInitialScore(value: Int)
 ### 3.4. Репозитории
 
 - `GameRepository` — CRUD игр, `createGame(name)`, `observeGames()`, `touchLastPlayed(gameId)`, `markStarted(gameId)`.
-- `GamePlayerRepository` — `observePlayers(gameId)`, `addPlayer(gameId, name, colorHex, avatarResId, initialScore): Long` (создаёт одну строку; `score = initialScore`), `updatePlayer(playerId, name, colorHex, avatarResId)`, `removePlayer(playerId)`, `changeScore(playerId, delta)`, `setScore(playerId, score)`, `resetAll(gameId)` (транзакция: `HistoryRepository.snapshot(...)` + `resetScores(gameId)`), `count(gameId)`.
+- `GamePlayerRepository` — `observePlayers(gameId)`, `observeActivePlayers(gameId)`, `addPlayer(gameId, name, colorHex, avatarResId, initialScore): Long` (создаёт одну строку; `score = initialScore`), `updatePlayer(playerId, name, colorHex, avatarResId)`, `setActive(playerId, isActive)`, `removePlayer(playerId)`, `changeScore(playerId, delta)`, `setScore(playerId, score)`, `resetAll(gameId)` (транзакция: снимок активных + `resetScores(gameId)`), `saveSnapshot(gameId)` (снимок активных без сброса, для завершения), `count(gameId)`.
 - `HistoryRepository` — `snapshot(gameId, gameName, players)`, `observeByGame(gameId)`, `delete(id)`, `get(id)`.
 - `SettingsRepository` — см. выше.
 - `ProfileRepository` — **удалён**.
@@ -317,7 +321,7 @@ suspend fun setInitialScore(value: Int)
 - **Готово, если:** счета меняются, сохраняются после перезапуска, поиск фильтрует, 15 игроков не тормозят.
 
 ### Итерация 5 — `ScoreCounterScreen` (адаптив 1 и 2 игроков)
-- Условный рендер: `players.size == 1` → полноэкранный блок; `== 2` → два вертикальных блока; иначе — список из итерации 4.
+- Условный рендер: активных игроков `1` → полноэкранный блок; `2` → две карточки стопкой; иначе — список из итерации 4.
 - Кнопки ≥ 72.dp для 1 игрока, ≥ 48.dp для списка.
 - **Готово, если:** при 1/2/3+ игроках экран перестраивается корректно, кнопки нужного размера, текст читаем.
 

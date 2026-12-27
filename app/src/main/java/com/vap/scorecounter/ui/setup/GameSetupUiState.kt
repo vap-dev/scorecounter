@@ -1,17 +1,16 @@
 package com.vap.scorecounter.ui.setup
 
-import com.vap.scorecounter.data.PlayerProfileEntity
+import com.vap.scorecounter.data.GamePlayerEntity
 
 sealed interface GameSetupUiState {
     data object Loading : GameSetupUiState
 
     data class Content(
         val gameName: String,
-        val profiles: List<PlayerProfileEntity>,
-        val selectedIds: Set<Long>,
+        val players: List<GamePlayerEntity>,
         val initialScore: Int,
         val stepSize: Int,
-        val error: String? = null,
-        val hasPlayers: Boolean = false
+        val started: Boolean,
+        val error: String? = null
     ) : GameSetupUiState
 }

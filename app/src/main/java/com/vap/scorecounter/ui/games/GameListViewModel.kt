@@ -23,4 +23,10 @@ class GameListViewModel(private val gameRepository: GameRepository) : ViewModel(
             onCreated(gameRepository.createGame(trimmed))
         }
     }
+
+    fun deleteGame(gameId: Long) {
+        viewModelScope.launch {
+            gameRepository.deleteGame(gameId)
+        }
+    }
 }

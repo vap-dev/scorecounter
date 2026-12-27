@@ -13,6 +13,7 @@ import androidx.navigation.compose.rememberNavController
 import com.vap.scorecounter.ui.games.GameListScreen
 import com.vap.scorecounter.ui.games.GameListViewModel
 import com.vap.scorecounter.ui.counter.ScoreCounterScreen
+import com.vap.scorecounter.ui.counter.ScoreCounterViewModel
 import com.vap.scorecounter.ui.setup.GameSetupScreen
 import com.vap.scorecounter.ui.setup.GameSetupViewModel
 import com.vap.scorecounter.ui.theme.AppTheme
@@ -44,7 +45,6 @@ class MainActivity : ComponentActivity() {
                                     GameSetupViewModel(
                                         gameId = gameId,
                                         gameRepository = container.gameRepository,
-                                        profileRepository = container.profileRepository,
                                         gamePlayerRepository = container.gamePlayerRepository,
                                         settingsRepository = container.settingsRepository
                                     )
@@ -63,9 +63,24 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("counter/{gameId}") { entry ->
                         val gameId = entry.arguments?.getString("gameId")?.toLongOrNull() ?: 0L
+                        val viewModel: ScoreCounterViewModel = viewModel(
+                            factory = viewModelFactory {
+                                initializer {
+                                    ScoreCounterViewModel(
+                                        gameId = gameId,
+                                        gameRepository = container.gameRepository,
+                                        gamePlayerRepository = container.gamePlayerRepository,
+                                        settingsRepository = container.settingsRepository
+                                    )
+                                }
+                            }
+                        )
                         ScoreCounterScreen(
-                            gameId = gameId,
-                            onBack = { navController.popBackStack() }
+                            viewModel = viewModel,
+                            onBack = { navController.popBackStack() },
+                            onFinished = {
+                                navController.popBackStack("games", inclusive = false)
+                            }
                         )
                     }
                 }

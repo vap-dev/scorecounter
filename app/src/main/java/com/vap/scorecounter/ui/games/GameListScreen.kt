@@ -1,20 +1,27 @@
 package com.vap.scorecounter.ui.games
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -27,19 +34,39 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vap.scorecounter.data.GameSummary
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private val DeleteRevealWidth = 80.dp
+private val DeleteButtonWidth = 72.dp
+private val GameCardShape = RoundedCornerShape(12.dp)
+private val DeleteBackground = Color(0xFFF2546B)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,6 +77,8 @@ fun GameListScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
     var gameName by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<GameSummary?>(null) }
+    var openGameId by remember { mutableStateOf<Long?>(null) }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Игры") }) },
@@ -71,7 +100,16 @@ fun GameListScreen(
                 GameListUiState.Empty -> EmptyState(onCreateClick = { showCreateDialog = true })
                 is GameListUiState.Content -> GameList(
                     games = state.games,
-                    onGameClick = onGameClick
+                    openGameId = openGameId,
+                    onOpenGame = { openGameId = it },
+                    onCloseGame = { gameId ->
+                        if (openGameId == gameId) openGameId = null
+                    },
+                    onGameClick = { gameId ->
+                        openGameId = null
+                        onGameClick(gameId)
+                    },
+                    onDeleteRequest = { pendingDelete = it }
                 )
             }
         }
@@ -111,6 +149,34 @@ fun GameListScreen(
             }
         )
     }
+
+    pendingDelete?.let { game ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Удалить игру?") },
+            text = {
+                Text(
+                    "Игра «${game.name}» и вся её история будут удалены. " +
+                        "Это действие нельзя отменить."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDelete = null
+                        viewModel.deleteGame(game.id)
+                    }
+                ) {
+                    Text("Удалить", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text("Отмена")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -130,7 +196,11 @@ private fun EmptyState(onCreateClick: () -> Unit) {
 @Composable
 private fun GameList(
     games: List<GameSummary>,
-    onGameClick: (Long) -> Unit
+    openGameId: Long?,
+    onOpenGame: (Long) -> Unit,
+    onCloseGame: (Long) -> Unit,
+    onGameClick: (Long) -> Unit,
+    onDeleteRequest: (GameSummary) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -138,31 +208,162 @@ private fun GameList(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(games, key = { it.id }) { game ->
-            Card(
+            SwipeRevealGameCard(
+                game = game,
+                isOpen = openGameId == game.id,
+                onOpen = { onOpenGame(game.id) },
+                onClose = { onCloseGame(game.id) },
+                onGameClick = { onGameClick(game.id) },
+                onDeleteRequest = { onDeleteRequest(game) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SwipeRevealGameCard(
+    game: GameSummary,
+    isOpen: Boolean,
+    onOpen: () -> Unit,
+    onClose: () -> Unit,
+    onGameClick: () -> Unit,
+    onDeleteRequest: () -> Unit
+) {
+    val revealPx = with(LocalDensity.current) { DeleteRevealWidth.toPx() }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    var animationJob by remember { mutableStateOf<Job?>(null) }
+    var suppressClick by remember { mutableStateOf(false) }
+    var suppressClickJob by remember { mutableStateOf<Job?>(null) }
+
+    val currentOnOpen by rememberUpdatedState(onOpen)
+    val currentOnClose by rememberUpdatedState(onClose)
+    val currentOnGameClick by rememberUpdatedState(onGameClick)
+    val currentOnDeleteRequest by rememberUpdatedState(onDeleteRequest)
+
+    fun animateOffsetTo(target: Float) {
+        animationJob?.cancel()
+        animationJob = scope.launch {
+            animate(
+                initialValue = offsetX,
+                targetValue = target,
+                animationSpec = tween(durationMillis = 180)
+            ) { value, _ ->
+                offsetX = value
+            }
+        }
+    }
+
+    fun settle() {
+        val target = if (offsetX <= -revealPx / 2f) -revealPx else 0f
+        animateOffsetTo(target)
+        if (target == 0f) currentOnClose() else currentOnOpen()
+    }
+
+    fun suppressClickAfterLongPress() {
+        suppressClickJob?.cancel()
+        suppressClickJob = scope.launch {
+            delay(250)
+            suppressClick = false
+        }
+    }
+
+    LaunchedEffect(isOpen) {
+        if (!isOpen && offsetX != 0f) {
+            animateOffsetTo(0f)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .matchParentSize(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onGameClick(game.id) }
+                    .fillMaxHeight()
+                    .width(DeleteButtonWidth)
+                    .clip(GameCardShape)
+                    .background(DeleteBackground)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = "Удалить игру"
+                    ) { currentOnDeleteRequest() },
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(game.name, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            formatLastPlayed(game.lastPlayedAt),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        if (game.playerCount == 0) "Игроков нет"
-                        else "Игроков: ${game.playerCount}",
-                        style = MaterialTheme.typography.bodyMedium
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = null,
+                    tint = Color.White
+                )
+            }
+        }
+
+        Card(
+            shape = GameCardShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = offsetX }
+                .pointerInput(game.id, revealPx) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = {
+                            suppressClickJob?.cancel()
+                            suppressClick = true
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        onDragEnd = {
+                            settle()
+                            suppressClickAfterLongPress()
+                        },
+                        onDragCancel = {
+                            settle()
+                            suppressClickAfterLongPress()
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            animationJob?.cancel()
+                            offsetX = (offsetX + dragAmount.x)
+                                .coerceIn(-revealPx, 0f)
+                            if (offsetX < 0f) currentOnOpen()
+                        }
                     )
                 }
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = "Открыть игру"
+                ) {
+                    if (suppressClick) {
+                        suppressClick = false
+                        suppressClickJob?.cancel()
+                    } else if (isOpen || offsetX != 0f) {
+                        animateOffsetTo(0f)
+                        currentOnClose()
+                    } else {
+                        currentOnGameClick()
+                    }
+                }
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(game.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        formatLastPlayed(game.lastPlayedAt),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    if (game.playerCount == 0) "Игроков нет"
+                    else "Игроков: ${game.playerCount}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.vap.scorecounter.data
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -10,7 +11,8 @@ data class GameEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val createdAt: Long,
-    val lastPlayedAt: Long
+    val lastPlayedAt: Long,
+    val startedAt: Long? = null
 )
 
 @Entity(
@@ -28,13 +30,15 @@ data class GameEntity(
 data class GamePlayerEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val gameId: Long,
-    val profileId: Long? = null,
     val name: String,
     val colorHex: String,
     val avatarResId: Int,
     val customAvatarUri: String? = null,
     val score: Int,
-    val initialScore: Int
+    val initialScore: Int,
+    /** Участвует ли игрок в текущей партии. Выключенный остаётся в составе игры. */
+    @ColumnInfo(defaultValue = "1")
+    val isActive: Boolean = true
 )
 
 data class GameSummary(

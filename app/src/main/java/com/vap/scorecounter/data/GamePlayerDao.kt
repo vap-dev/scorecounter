@@ -11,20 +11,32 @@ interface GamePlayerDao {
     @Query("SELECT * FROM game_players WHERE gameId = :gameId")
     fun observeByGame(gameId: Long): Flow<List<GamePlayerEntity>>
 
+    @Query("SELECT * FROM game_players WHERE gameId = :gameId AND isActive = 1")
+    fun observeActiveByGame(gameId: Long): Flow<List<GamePlayerEntity>>
+
     @Query("SELECT * FROM game_players WHERE gameId = :gameId")
     suspend fun getByGame(gameId: Long): List<GamePlayerEntity>
+
+    @Query("SELECT * FROM game_players WHERE gameId = :gameId AND isActive = 1")
+    suspend fun getActiveByGame(gameId: Long): List<GamePlayerEntity>
 
     @Query("SELECT * FROM game_players WHERE id = :playerId")
     suspend fun getById(playerId: Long): GamePlayerEntity?
 
     @Insert
-    suspend fun insertAll(players: List<GamePlayerEntity>)
+    suspend fun insert(player: GamePlayerEntity): Long
 
     @Query("UPDATE game_players SET score = :score WHERE id = :playerId")
     suspend fun updateScore(playerId: Long, score: Int)
 
+    @Query("UPDATE game_players SET score = score + :delta WHERE id = :playerId")
+    suspend fun addScore(playerId: Long, delta: Int)
+
     @Query("UPDATE game_players SET name = :name, colorHex = :colorHex, avatarResId = :avatarResId WHERE id = :playerId")
     suspend fun updatePlayer(playerId: Long, name: String, colorHex: String, avatarResId: Int)
+
+    @Query("UPDATE game_players SET isActive = :isActive WHERE id = :playerId")
+    suspend fun updateActive(playerId: Long, isActive: Boolean)
 
     @Query("DELETE FROM game_players WHERE id = :playerId")
     suspend fun deleteById(playerId: Long)
