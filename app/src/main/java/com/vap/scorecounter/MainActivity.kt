@@ -12,7 +12,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.vap.scorecounter.ui.games.GameListScreen
 import com.vap.scorecounter.ui.games.GameListViewModel
+import com.vap.scorecounter.ui.counter.ScoreCounterScreen
 import com.vap.scorecounter.ui.setup.GameSetupScreen
+import com.vap.scorecounter.ui.setup.GameSetupViewModel
 import com.vap.scorecounter.ui.theme.AppTheme
 
 class MainActivity : ComponentActivity() {
@@ -36,7 +38,32 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("setup/{gameId}") { entry ->
                         val gameId = entry.arguments?.getString("gameId")?.toLongOrNull() ?: 0L
+                        val viewModel: GameSetupViewModel = viewModel(
+                            factory = viewModelFactory {
+                                initializer {
+                                    GameSetupViewModel(
+                                        gameId = gameId,
+                                        gameRepository = container.gameRepository,
+                                        profileRepository = container.profileRepository,
+                                        gamePlayerRepository = container.gamePlayerRepository,
+                                        settingsRepository = container.settingsRepository
+                                    )
+                                }
+                            }
+                        )
                         GameSetupScreen(
+                            viewModel = viewModel,
+                            onBack = { navController.popBackStack() },
+                            onStarted = { id ->
+                                navController.navigate("counter/$id") {
+                                    popUpTo("setup/$gameId") { inclusive = true }
+                                }
+                            }
+                        )
+                    }
+                    composable("counter/{gameId}") { entry ->
+                        val gameId = entry.arguments?.getString("gameId")?.toLongOrNull() ?: 0L
+                        ScoreCounterScreen(
                             gameId = gameId,
                             onBack = { navController.popBackStack() }
                         )
