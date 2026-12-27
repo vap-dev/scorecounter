@@ -26,11 +26,23 @@ interface GameDao {
     @Insert
     suspend fun insert(game: GameEntity): Long
 
-    @Query("UPDATE games SET lastPlayedAt = :ts WHERE id = :id")
-    suspend fun updateLastPlayed(id: Long, ts: Long)
+    /** Старт новой сессии: фиксирует начало, время и стартовый счёт игры. */
+    @Query(
+        "UPDATE games SET startedAt = :ts, " +
+            "lastPlayedAt = :ts, initialScore = :initialScore WHERE id = :id"
+    )
+    suspend fun startSession(id: Long, ts: Long, initialScore: Int)
 
-    @Query("UPDATE games SET startedAt = :ts, lastPlayedAt = :ts WHERE id = :id")
-    suspend fun markStarted(id: Long, ts: Long)
+    /** Продолжение активной сессии: время и стартовый счёт, без перезапуска. */
+    @Query(
+        "UPDATE games SET lastPlayedAt = :ts, " +
+            "initialScore = :initialScore WHERE id = :id"
+    )
+    suspend fun continueSession(id: Long, ts: Long, initialScore: Int)
+
+    /** Завершение сессии: после него setup снова показывает «Начать». */
+    @Query("UPDATE games SET startedAt = NULL WHERE id = :id")
+    suspend fun finishSession(id: Long)
 
     @Query("DELETE FROM games WHERE id = :id")
     suspend fun deleteById(id: Long)

@@ -7,12 +7,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * v2: профили и история; v3: профили удалены, состав игроков только в game_players,
- * добавлен games.startedAt; v4: в game_players добавлен isActive (SPEC 2.2.2).
- * Полная цепочка миграций 1→2→3→4 сохраняет данные установленных сборок.
+ * добавлен games.startedAt; v4: в game_players добавлен isActive (SPEC 2.2.2);
+ * v5: в games добавлен initialScore — стартовый счёт конкретной игры для сброса.
+ * Полная цепочка миграций 1→2→3→4→5 сохраняет данные установленных сборок.
  */
 @Database(
     entities = [GameEntity::class, GamePlayerEntity::class, HistoryEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -112,6 +113,25 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE game_players ADD COLUMN isActive INTEGER NOT NULL DEFAULT 1"
+                )
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE games ADD COLUMN initialScore INTEGER NOT NULL DEFAULT 0"
+                )
+                // Для уже существующих игр берём стартовый счёт первого активного
+                // игрока, а если активных нет — первого игрока в составе.
+                db.execSQL(
+                    "UPDATE games SET initialScore = COALESCE(" +
+                        "(SELECT gp.initialScore FROM game_players gp " +
+                        "WHERE gp.gameId = games.id AND gp.isActive = 1 " +
+                        "ORDER BY gp.id LIMIT 1), " +
+                        "(SELECT gp.initialScore FROM game_players gp " +
+                        "WHERE gp.gameId = games.id ORDER BY gp.id LIMIT 1), " +
+                        "0)"
                 )
             }
         }

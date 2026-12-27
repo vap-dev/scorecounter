@@ -55,9 +55,9 @@ class MainActivity : ComponentActivity() {
                             viewModel = viewModel,
                             onBack = { navController.popBackStack() },
                             onStarted = { id ->
-                                navController.navigate("counter/$id") {
-                                    popUpTo("setup/$gameId") { inclusive = true }
-                                }
+                                // setup остаётся в стеке: back со счёта должен
+                                // возвращать в меню этой игры, а не в список игр.
+                                navController.navigate("counter/$id")
                             }
                         )
                     }

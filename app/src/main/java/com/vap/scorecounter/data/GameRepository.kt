@@ -1,8 +1,13 @@
 package com.vap.scorecounter.data
 
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 
-class GameRepository(private val gameDao: GameDao) {
+class GameRepository(
+    private val database: AppDatabase,
+    private val gameDao: GameDao,
+    private val gamePlayerDao: GamePlayerDao
+) {
     fun observeSummaries(): Flow<List<GameSummary>> = gameDao.observeSummaries()
 
     fun observeGames(): Flow<List<GameEntity>> = gameDao.observeAll()
@@ -15,9 +20,21 @@ class GameRepository(private val gameDao: GameDao) {
         )
     )
 
-    suspend fun touchLastPlayed(gameId: Long) = gameDao.updateLastPlayed(gameId, System.currentTimeMillis())
+    /**
+     * Старт новой сессии: сбрасываем счета к стартовому счёту и фиксируем
+     * начало сессии одной транзакцией. История здесь не создаётся.
+     */
+    suspend fun startSession(gameId: Long, initialScore: Int) {
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            gamePlayerDao.resetScores(gameId, initialScore)
+            gameDao.startSession(gameId, now, initialScore)
+        }
+    }
 
-    suspend fun markStarted(gameId: Long) = gameDao.markStarted(gameId, System.currentTimeMillis())
+    /** Продолжение активной сессии: текущие счета не изменяются. */
+    suspend fun continueSession(gameId: Long, initialScore: Int) =
+        gameDao.continueSession(gameId, System.currentTimeMillis(), initialScore)
 
     suspend fun getGame(id: Long): GameEntity? = gameDao.getById(id)
 

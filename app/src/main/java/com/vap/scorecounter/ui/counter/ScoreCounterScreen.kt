@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -30,6 +28,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -40,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -245,9 +245,13 @@ private fun ScoreCounterContent(
                         .fillMaxSize()
                         .padding(12.dp),
                     scoreFontSize = 112.sp,
-                    sideButtonSize = 72.dp,
+                    sideButtonWidth = 80.dp,
+                    sideButtonHeight = 72.dp,
                     sideButtonFontSize = 42.sp,
+                    showSideButtons = false,
                     showBottomButtons = true,
+                    bottomButtonHeight = 208.dp,
+                    bottomButtonFontSize = 96.sp,
                     onIncrease = { onIncrease(player) },
                     onDecrease = { onDecrease(player) },
                     onEdit = { onEditPlayer(player) },
@@ -270,8 +274,10 @@ private fun ScoreCounterContent(
                             .fillMaxWidth()
                             .weight(1f),
                         scoreFontSize = 72.sp,
-                        sideButtonSize = 72.dp,
+                        sideButtonWidth = 80.dp,
+                        sideButtonHeight = 72.dp,
                         sideButtonFontSize = 42.sp,
+                        showSideButtons = true,
                         showBottomButtons = false,
                         onIncrease = { onIncrease(player) },
                         onDecrease = { onDecrease(player) },
@@ -299,9 +305,13 @@ private fun PlayerCounterCard(
     player: GamePlayerEntity,
     modifier: Modifier,
     scoreFontSize: TextUnit,
-    sideButtonSize: Dp,
+    sideButtonWidth: Dp,
+    sideButtonHeight: Dp,
     sideButtonFontSize: TextUnit,
+    showSideButtons: Boolean,
     showBottomButtons: Boolean,
+    bottomButtonHeight: Dp = 104.dp,
+    bottomButtonFontSize: TextUnit = 64.sp,
     onIncrease: () -> Unit,
     onDecrease: () -> Unit,
     onEdit: () -> Unit,
@@ -320,7 +330,6 @@ private fun PlayerCounterCard(
         Column(modifier = Modifier.fillMaxSize()) {
             PlayerHeader(
                 player = player,
-                contentColor = contentColor,
                 onEdit = onEdit
             )
 
@@ -331,54 +340,63 @@ private fun PlayerCounterCard(
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ScoreActionButton(
-                    symbol = "−",
-                    contentColor = contentColor,
-                    size = sideButtonSize,
-                    fontSize = sideButtonFontSize,
-                    onClick = onDecrease
-                )
+                if (showSideButtons) {
+                    ScoreActionButton(
+                        symbol = "−",
+                        contentColor = contentColor,
+                        width = sideButtonWidth,
+                        height = sideButtonHeight,
+                        fontSize = sideButtonFontSize,
+                        onClick = onDecrease
+                    )
+                }
                 Box(
                     modifier = Modifier.weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
                     ScoreValue(
                         score = player.score,
-                        contentColor = contentColor,
                         fontSize = scoreFontSize,
                         onClick = onScoreClick
                     )
                 }
-                ScoreActionButton(
-                    symbol = "+",
-                    contentColor = contentColor,
-                    size = sideButtonSize,
-                    fontSize = sideButtonFontSize,
-                    onClick = onIncrease
-                )
+                if (showSideButtons) {
+                    ScoreActionButton(
+                        symbol = "+",
+                        contentColor = contentColor,
+                        width = sideButtonWidth,
+                        height = sideButtonHeight,
+                        fontSize = sideButtonFontSize,
+                        onClick = onIncrease
+                    )
+                }
             }
 
             if (showBottomButtons) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(28.dp)
                 ) {
-                    ScoreActionButton(
-                        symbol = "−",
-                        contentColor = contentColor,
-                        size = 88.dp,
-                        fontSize = 52.sp,
-                        onClick = onDecrease
-                    )
-                    ScoreActionButton(
-                        symbol = "+",
-                        contentColor = contentColor,
-                        size = 88.dp,
-                        fontSize = 52.sp,
-                        onClick = onIncrease
-                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        ScoreActionButton(
+                            symbol = "−",
+                            contentColor = contentColor,
+                            height = bottomButtonHeight,
+                            fontSize = bottomButtonFontSize,
+                            onClick = onDecrease
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        ScoreActionButton(
+                            symbol = "+",
+                            contentColor = contentColor,
+                            height = bottomButtonHeight,
+                            fontSize = bottomButtonFontSize,
+                            onClick = onIncrease
+                        )
+                    }
                 }
             }
         }
@@ -388,7 +406,6 @@ private fun PlayerCounterCard(
 @Composable
 private fun PlayerHeader(
     player: GamePlayerEntity,
-    contentColor: Color,
     onEdit: () -> Unit
 ) {
     Row(
@@ -407,7 +424,6 @@ private fun PlayerHeader(
         Spacer(Modifier.width(12.dp))
         Text(
             text = player.name,
-            color = contentColor,
             style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -494,69 +510,74 @@ private fun PlayerListRow(
 ) {
     val background = player.colorHex.toPlayerColor()
     val contentColor = contrastingContentColor(background)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(background)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    // На целевом устройстве после пересоздания строки Text может взять
+    // цвет темы вместо явно переданного. LocalContentColor задаёт
+    // правильный цвет как минимум для этого пути.
+    CompositionLocalProvider(LocalContentColor provides contentColor) {
         Row(
             modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onEdit)
-                .padding(4.dp),
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(background)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PlayerAvatar(
-                avatarResId = player.avatarResId,
-                colorHex = player.colorHex,
-                size = 40.dp
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = player.name,
-                color = contentColor,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onEdit)
+                    .padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PlayerAvatar(
+                    avatarResId = player.avatarResId,
+                    colorHex = player.colorHex,
+                    size = 40.dp
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = player.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
-        ScoreActionButton(
-            symbol = "−",
-            contentColor = contentColor,
-            size = 48.dp,
-            fontSize = 30.sp,
-            onClick = onDecrease
-        )
-
-        Box(
-            modifier = Modifier
-                .width(72.dp)
-                .height(48.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onScoreClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = player.score.toString(),
-                color = contentColor,
+            ScoreActionButton(
+                symbol = "−",
+                contentColor = contentColor,
+                width = 56.dp,
+                height = 48.dp,
                 fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
+                onClick = onDecrease
+            )
+
+            Box(
+                modifier = Modifier
+                    .width(72.dp)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onScoreClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = player.score.toString(),
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+
+            ScoreActionButton(
+                symbol = "+",
+                contentColor = contentColor,
+                width = 56.dp,
+                height = 48.dp,
+                fontSize = 30.sp,
+                onClick = onIncrease
             )
         }
-
-        ScoreActionButton(
-            symbol = "+",
-            contentColor = contentColor,
-            size = 48.dp,
-            fontSize = 30.sp,
-            onClick = onIncrease
-        )
     }
 }
 
@@ -564,21 +585,22 @@ private fun PlayerListRow(
 private fun ScoreActionButton(
     symbol: String,
     contentColor: Color,
-    size: Dp,
+    width: Dp? = null,
+    height: Dp,
     fontSize: TextUnit,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
+            .then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())
+            .height(height)
+            .clip(RoundedCornerShape(18.dp))
             .background(contentColor.copy(alpha = 0.12f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = symbol,
-            color = contentColor,
             fontSize = fontSize,
             fontWeight = FontWeight.Light
         )
@@ -588,7 +610,6 @@ private fun ScoreActionButton(
 @Composable
 private fun ScoreValue(
     score: Int,
-    contentColor: Color,
     fontSize: TextUnit,
     onClick: () -> Unit
 ) {
@@ -601,7 +622,6 @@ private fun ScoreValue(
     ) {
         Text(
             text = score.toString(),
-            color = contentColor,
             fontSize = fontSize,
             fontWeight = FontWeight.Bold,
             maxLines = 1

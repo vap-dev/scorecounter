@@ -41,9 +41,12 @@ interface GamePlayerDao {
     @Query("DELETE FROM game_players WHERE id = :playerId")
     suspend fun deleteById(playerId: Long)
 
-    /** Сброс к [GamePlayerEntity.initialScore] каждого игрока (SPEC 3.3). */
-    @Query("UPDATE game_players SET score = initialScore WHERE gameId = :gameId")
-    suspend fun resetScores(gameId: Long)
+    /** Сброс к стартовому счёту, сохранённому в самой игре (SPEC 3.3). */
+    @Query(
+        "UPDATE game_players SET score = :initialScore, initialScore = :initialScore " +
+            "WHERE gameId = :gameId"
+    )
+    suspend fun resetScores(gameId: Long, initialScore: Int)
 
     @Query("SELECT COUNT(*) FROM game_players WHERE gameId = :gameId")
     suspend fun countByGame(gameId: Long): Int

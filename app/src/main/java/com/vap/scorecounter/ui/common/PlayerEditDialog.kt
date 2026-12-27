@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.vap.scorecounter.data.GamePlayerEntity
 import com.vap.scorecounter.ui.theme.AvatarResIds
@@ -88,6 +90,15 @@ fun PlayerEditDialog(
                     onValueChange = { name = it },
                     label = { Text("Имя") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        // Пока поле пустое, клавиатура должна открыться в Caps;
+                        // после первого символа возвращаем обычный регистр.
+                        capitalization = if (name.isEmpty()) {
+                            KeyboardCapitalization.Characters
+                        } else {
+                            KeyboardCapitalization.None
+                        }
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
 

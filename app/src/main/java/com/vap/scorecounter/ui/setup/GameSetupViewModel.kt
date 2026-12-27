@@ -51,10 +51,18 @@ class GameSetupViewModel(
     ) { game, loaded, players, settings, inputs ->
         if (!loaded) return@combine GameSetupUiState.Loading
 
+        // У начатой игры показываем её сохранённый стартовый счёт.
+        // Для новой игры — значение по умолчанию из DataStore.
+        // Для новой игры — значение по умолчанию из DataStore. Для игры,
+        // которая уже запускалась (в том числе после завершения) — её
+        // сохранённый стартовый счёт.
+        val savedInitialScore = game
+            ?.takeIf { it.startedAt != null || it.lastPlayedAt > 0L }
+            ?.initialScore
         GameSetupUiState.Content(
             gameName = game?.name.orEmpty(),
             players = players,
-            initialScore = inputs.initialScore ?: settings.first,
+            initialScore = inputs.initialScore ?: savedInitialScore ?: settings.first,
             stepSize = inputs.stepSize ?: settings.second,
             started = game?.startedAt != null,
             error = if (game == null) "Игра не найдена" else inputs.error
@@ -154,10 +162,16 @@ class GameSetupViewModel(
         viewModelScope.launch {
             try {
                 if (content.started) {
-                    gameRepository.touchLastPlayed(gameId)
+                    gameRepository.continueSession(gameId, content.initialScore)
                 } else {
-                    gameRepository.markStarted(gameId)
+                    // «Начать» — новая сессия, поэтому счета сбрасываются
+                    // к стартовому значению. При «Продолжить» — нет.
+                    gameRepository.startSession(gameId, content.initialScore)
                 }
+                // setup остаётся в стеке под счётом, поэтому после старта
+                // обновляем локальную копию игры, чтобы при возврате была
+                // кнопка «Продолжить» и сохранённый стартовый счёт.
+                game.value = gameRepository.getGame(gameId) ?: game.value
                 settingsRepository.setStepSize(content.stepSize)
                 settingsRepository.setInitialScore(content.initialScore)
                 onStarted(gameId)

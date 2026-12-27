@@ -52,7 +52,8 @@ class GamePlayerRepository(
     suspend fun count(gameId: Long): Int = gamePlayerDao.countByGame(gameId)
 
     /**
-     * Сброс очков: снимок в history + сброс к initialScore — одной транзакцией (SPEC 3.3).
+     * Сброс очков: снимок в history + сброс к стартовому счёту, сохранённому
+     * в самой игре, — одной транзакцией (SPEC 3.3).
      */
     suspend fun resetAll(gameId: Long) {
         val game = gameDao.getById(gameId) ?: return
@@ -69,23 +70,31 @@ class GamePlayerRepository(
                     )
                 )
             )
-            gamePlayerDao.resetScores(gameId)
+            gamePlayerDao.resetScores(gameId, game.initialScore)
         }
     }
 
-    /** Снимок текущих очков активных участников без изменения счетов (завершение игры). */
-    suspend fun saveSnapshot(gameId: Long) {
+    /**
+     * Завершение игры: снимок текущих очков в историю и снятие активной
+     * сессии одной транзакцией. Счета не меняются.
+     */
+    suspend fun finishSession(gameId: Long) {
         val game = gameDao.getById(gameId) ?: return
-        historyDao.insert(
-            HistoryEntity(
-                gameId = gameId,
-                gameName = game.name,
-                finishedAt = System.currentTimeMillis(),
-                playersJson = HistoryJson.encodeToString(
-                    ListSerializer(HistoryPlayer.serializer()),
-                    gamePlayerDao.getActiveByGame(gameId).toHistoryPlayers()
+        val players = gamePlayerDao.getActiveByGame(gameId)
+        val finishedAt = System.currentTimeMillis()
+        database.withTransaction {
+            historyDao.insert(
+                HistoryEntity(
+                    gameId = gameId,
+                    gameName = game.name,
+                    finishedAt = finishedAt,
+                    playersJson = HistoryJson.encodeToString(
+                        ListSerializer(HistoryPlayer.serializer()),
+                        players.toHistoryPlayers()
+                    )
                 )
             )
-        )
+            gameDao.finishSession(gameId)
+        }
     }
 }

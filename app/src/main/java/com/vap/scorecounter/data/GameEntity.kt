@@ -12,7 +12,9 @@ data class GameEntity(
     val name: String,
     val createdAt: Long,
     val lastPlayedAt: Long,
-    val startedAt: Long? = null
+    val startedAt: Long? = null,
+    /** Стартовый счёт, сохранённый для этой игры при «Начать/Продолжить». */
+    val initialScore: Int = 0
 )
 
 @Entity(

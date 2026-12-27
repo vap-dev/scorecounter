@@ -82,7 +82,11 @@ class ScoreCounterViewModel(
                 error.value = MAX_PLAYERS_ERROR
                 return@launch
             }
-            val initialScore = settingsRepository.initialScore.first()
+            // Берём стартовый счёт, сохранённый в этой игре; DataStore —
+            // только запасной вариант, если игра ещё не загружена.
+            val gameInitialScore = game.value?.initialScore
+            val initialScore = gameInitialScore
+                ?: settingsRepository.initialScore.first()
             gamePlayerRepository.addPlayer(
                 gameId = gameId,
                 name = trimmed,
@@ -123,7 +127,7 @@ class ScoreCounterViewModel(
         finishing = true
         viewModelScope.launch {
             try {
-                gamePlayerRepository.saveSnapshot(gameId)
+                gamePlayerRepository.finishSession(gameId)
                 onFinished()
             } finally {
                 finishing = false

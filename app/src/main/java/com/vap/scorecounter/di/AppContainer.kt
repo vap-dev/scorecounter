@@ -15,13 +15,14 @@ class AppContainer(context: Context) {
             .addMigrations(
                 AppDatabase.MIGRATION_1_2,
                 AppDatabase.MIGRATION_2_3,
-                AppDatabase.MIGRATION_3_4
+                AppDatabase.MIGRATION_3_4,
+                AppDatabase.MIGRATION_4_5
             )
             .build()
     }
 
     val gameRepository: GameRepository by lazy {
-        GameRepository(database.gameDao())
+        GameRepository(database, database.gameDao(), database.gamePlayerDao())
     }
 
     val gamePlayerRepository: GamePlayerRepository by lazy {
