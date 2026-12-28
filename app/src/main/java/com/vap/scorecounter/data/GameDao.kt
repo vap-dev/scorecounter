@@ -10,7 +10,8 @@ interface GameDao {
     @Query(
         """
         SELECT g.id, g.name, g.lastPlayedAt,
-               (SELECT COUNT(*) FROM game_players gp WHERE gp.gameId = g.id) AS playerCount
+               (SELECT COUNT(*) FROM game_players gp
+                WHERE gp.gameId = g.id AND gp.isDeleted = 0) AS playerCount
         FROM games g
         ORDER BY g.lastPlayedAt DESC
         """

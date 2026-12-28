@@ -45,7 +45,10 @@ data class GamePlayerEntity(
     val initialScore: Int,
     /** Участвует ли игрок в текущей партии. Выключенный остаётся в составе игры. */
     @ColumnInfo(defaultValue = "1")
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+    /** Удалён из состава игры; строка остаётся для истории и удаляется только вместе с игрой. */
+    @ColumnInfo(defaultValue = "0")
+    val isDeleted: Boolean = false
 )
 
 data class GameSummary(

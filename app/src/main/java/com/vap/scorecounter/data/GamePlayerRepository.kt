@@ -17,6 +17,10 @@ class GamePlayerRepository(
     fun observeActivePlayers(gameId: Long): Flow<List<GamePlayerEntity>> =
         gamePlayerDao.observeActiveByGame(gameId)
 
+    /** Для истории: включая мягко удалённых игроков. */
+    fun observeAllPlayers(gameId: Long): Flow<List<GamePlayerEntity>> =
+        gamePlayerDao.observeAllByGame(gameId)
+
     suspend fun addPlayer(
         gameId: Long,
         name: String,
@@ -47,7 +51,7 @@ class GamePlayerRepository(
     suspend fun setActive(playerId: Long, isActive: Boolean) =
         gamePlayerDao.updateActive(playerId, isActive)
 
-    suspend fun removePlayer(playerId: Long) = gamePlayerDao.deleteById(playerId)
+    suspend fun removePlayer(playerId: Long) = gamePlayerDao.softDeleteById(playerId)
 
     suspend fun count(gameId: Long): Int = gamePlayerDao.countByGame(gameId)
 

@@ -97,7 +97,8 @@ class MainActivity : ComponentActivity() {
                                 initializer {
                                     HistoryViewModel(
                                         gameId = gameId,
-                                        historyRepository = container.historyRepository
+                                        historyRepository = container.historyRepository,
+                                        gamePlayerRepository = container.gamePlayerRepository
                                     )
                                 }
                             }
@@ -115,7 +116,8 @@ class MainActivity : ComponentActivity() {
                                 initializer {
                                     HistoryDetailViewModel(
                                         historyId = historyId,
-                                        historyRepository = container.historyRepository
+                                        historyRepository = container.historyRepository,
+                                        gamePlayerRepository = container.gamePlayerRepository
                                     )
                                 }
                             }

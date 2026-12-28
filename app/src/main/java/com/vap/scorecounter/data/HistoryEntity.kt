@@ -7,19 +7,24 @@ import androidx.room.PrimaryKey
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Игрок в момент времени фиксирования истории (SPEC 1.5, 3.3). */
+/**
+ * Игрок в записи истории. Для новых снимков хранятся только playerId и score;
+ * имя, цвет и аватар подтягиваются из текущей строки game_players.
+ * Поля профиля оставлены только для совместимости со старыми снимками.
+ */
 @Serializable
 data class HistoryPlayer(
-    val name: String,
-    val colorHex: String,
-    val avatarResId: Int,
+    val playerId: Long? = null,
+    val name: String = "",
+    val colorHex: String = "",
+    val avatarResId: Int = 0,
     val score: Int
 )
 
 val HistoryJson = Json { ignoreUnknownKeys = true }
 
 fun List<GamePlayerEntity>.toHistoryPlayers(): List<HistoryPlayer> =
-    map { HistoryPlayer(name = it.name, colorHex = it.colorHex, avatarResId = it.avatarResId, score = it.score) }
+    map { HistoryPlayer(playerId = it.id, score = it.score) }
 
 /**
  * Снимок завершённой игры (SPEC 3.3): при удалении игры — CASCADE,

@@ -1,6 +1,6 @@
 # SPEC.md — Score Counter
 
-**Версия:** 1.4
+**Версия:** 1.6
 **Целевое устройство:** Redmi Note 8T (Android 11 / API 30, MIUI 12.5, Snapdragon 665, 4 ГБ ОЗУ)  
 **Стек:** Kotlin, Jetpack Compose, Material 3, Coroutines, ViewModel + StateFlow, Room, DataStore Preferences, kotlinx.serialization  
 **DI:** ручной `AppContainer` (без Hilt/Koin)  
@@ -21,11 +21,11 @@ di/         — AppContainer
 ### 1.2. Принципы под целевое устройство
 - **Один Activity** (`MainActivity`) + Compose Navigation. Никаких фрагментов.
 - **Никаких фоновых сервисов, WorkManager, BroadcastReceiver** — MIUI агрессивно убивает процессы. Всё делается в `viewModelScope`.
-- **Анимации — минимальные:** только `AnimatedVisibility` для появления/исчезновения диалогов и `animateItemPlacement` в списке (опционально). Без сложных `AnimatedContent`, `SharedTransition` и т.п.
+- **Анимации — минимальные:** диалоги используют встроенную анимацию `AlertDialog`; свайп-карточки на `GameListScreen` анимируют смещение через `animate()`. Нет `AnimatedVisibility`, `AnimatedContent`, `Crossfade` и `SharedTransition`.
 - **Scoped Storage (API 30):** кастомные аватарки в этой версии **не загружаются** (`customAvatarUri` — поле-заглушка). Если в будущем понадобится — использовать `ActivityResultContracts.PickVisualMedia` (Photo Picker), который на API 30 не требует `READ_EXTERNAL_STORAGE` и возвращает `content://` URI, пригодный для хранения в Room. Никаких `File`-путей и `WRITE_EXTERNAL_STORAGE`.
 - **Сохранение после каждого действия:** каждое изменение счёта/игрока пишется в Room в `viewModelScope.launch` (Room сам диспатчит на IO). Никаких «отложенных» сохранений.
 - **Лимит 15 игроков** проверяется в ViewModel до добавления.
-- **Состав игроков принадлежит игре:** глобального пула профилей нет; игрок = строка `game_players` с `gameId`.
+- **Состав игроков принадлежит игре:** глобального пула профилей нет; игрок = строка `game_players` с `gameId`. Игрок не удаляется физически: удаление помечает строку `isDeleted`, чтобы история могла подтянуть его данные. Физически игроки удаляются только каскадом вместе с игрой.
 - **Время запуска ≤ 2 с:** БД открывается лениво (`Room.databaseBuilder`), DataStore читается через `Flow`, первый экран показывает `Loading` placeholder, пока грузятся игры.
 
 ### 1.3. Ручной DI (`AppContainer`)
@@ -48,13 +48,12 @@ class AppContainer(context: Context) {
 
 ```text
 games  ──────────────► setup/{gameId} ──────────────► counter/{gameId}
-  ▲                              ▲                         │
-  │                              └──────── «Назад» ────────┤
-  │                                                        ├──► history/{gameId}
-  │                                                        │        │
-  │                                                        │        └──► history/detail/{historyId}
-  │                                                        │
-  │                                                        └──► settings
+  ▲                              │                         │
+  │                              ├──► history/{gameId}     ├──► history/{gameId}
+  │                              │                         │        │
+  │                              │                         │        └──► history/detail/{historyId}
+  │                              │                         │
+  │                              ◄──────── «Назад» ────────┘
   │
   └────────────────── «Завершить игру»
 ```
@@ -67,7 +66,8 @@ games  ──────────────► setup/{gameId} ────
 | `counter/{gameId}` | `ScoreCounterScreen` | `gameId: Long` |
 | `history/{gameId}` | `HistoryScreen` | `gameId: Long` |
 | `history/detail/{historyId}` | `HistoryDetailScreen` | `historyId: Long` |
-| `settings` | `SettingsScreen` | — |
+
+Отдельного маршрута `settings` и экрана настроек в текущей версии нет.
 
 Диалоги (`PlayerEditDialog`, `ScoreInputDialog`) — **не маршруты**, а состояние внутри экрана (`remember { mutableStateOf<DialogState?> }`).
 
@@ -77,10 +77,11 @@ games  ──────────────► setup/{gameId} ────
 - **ViewModel:** `GameListViewModel` → `StateFlow<GameListUiState>`.
 - **UiState:** `Loading` | `Empty` | `Content(games: List<GameSummary>)`.
 - **Поведение:**
+  - TopAppBar: заголовок «Игры» и справа кнопка `i` → диалог «О приложении» (приложение, разработчик, версия, время сборки).
   - Если список пуст → по центру кнопка «Создать игру».
-  - Если есть игры → `LazyColumn` карточек (название, дата последней игры, кол-во игроков). Сверху/снизу FAB «Новая игра».
+  - Если есть игры → `LazyColumn` карточек (название, дата последней игры, кол-во игроков). Внизу справа FAB «Новая игра».
   - Тап по игре → `setup/{gameId}`.
-  - Долгое нажатие + сдвиг карточки влево открывает справа красную кнопку удаления. Нажатие на кнопку → подтверждение → удаление игры (игроки и история удаляются каскадно). Свайп вправо или тап по другой карточке закрывает кнопку. Без долгого нажатия тап по карточке по-прежнему открывает игру.
+  - Долгое нажатие + сдвиг карточки влево открывает справа красную кнопку удаления, сдвиг вправо — слева синюю кнопку истории. Кнопка удаления → подтверждение → удаление игры (игроки и история удаляются каскадно); кнопка истории → `history/{gameId}`. Если кнопка удаления открыта у одной карточки, тап по другой карточке только закрывает её и не открывает игру. Тап по самой открытой карточке тоже закрывает кнопку.
   - «Создать игру» / «Новая игра» → диалог ввода названия (TextField, кнопки «Отмена» / «Создать»). После создания — сразу `setup/{newGameId}`.
 - **Данные:** `games` отсортированы по `lastPlayedAt DESC`.
 
@@ -98,19 +99,19 @@ games  ──────────────► setup/{gameId} ────
   )
   ```
 - **Поведение:**
-  - Заголовок — название игры.
-  - `LazyColumn` — **состав игроков этой игры** (`game_players`). Каждая строка: аватар, имя и `Switch` участия (`isActive`). Тап по строке → `PlayerEditDialog` (Edit) с кнопкой «Удалить». Текущий счёт в настройке **не показывается**: он появляется только на экране счёта после старта.
+  - TopAppBar: название игры, кнопка «Назад» и иконка истории → `history/{gameId}`.
+  - `LazyColumn` — **состав игроков этой игры** (`game_players` с `isDeleted = 0`). Каждая строка: аватар, имя и `Switch` участия (`isActive`). Тап по строке → `PlayerEditDialog` (Edit) с кнопкой «Удалить». Текущий счёт в настройке **не показывается**: он появляется только на экране счёта после старта.
   - Кнопка «Добавить участника» → `PlayerEditDialog` (Create). При сохранении:
-    - проверка лимита: `count(gameId) >= 15` → `Snackbar` «Максимум 15 участников», диалог не сохраняется;
+    - проверка лимита: `count(gameId) >= 15` (без мягко удалённых) → `Snackbar` «Максимум 15 участников», диалог не сохраняется;
     - иначе создаётся строка `game_players` c `score = initialScore`, `initialScore = initialScore` (текущее значение поля) и `isActive = true`.
   - `Switch` строки меняет `game_players.isActive`. Выключенный игрок остаётся в составе игры и настройке, но не показывается на экране счёта и не попадает в снимок истории.
-  - Поля `initialScore` (у новой игры по умолчанию из DataStore, у уже запускавшейся — сохранённое в `games.initialScore`, в том числе после завершения) и `stepSize` (по умолчанию из DataStore) — `OutlinedTextField` с числовым вводом + кнопки −/+. Кнопки −/+ — скруглённые прямоугольники.
+  - Поля `initialScore` (у новой игры по умолчанию из DataStore, у уже запускавшейся — сохранённое в `games.initialScore`, в том числе после завершения) и `stepSize` (по-игровой, при отсутствии — из DataStore) — `OutlinedTextField` с числовым вводом и `IconButton` −/+ (40 dp).
     - `initialScore` применяется к **новым** добавляемым игрокам. Изменение поля не переписывает счёт уже добавленных игроков. При нажатии «Начать/Продолжить» значение сохраняется в `games.initialScore` и в DataStore; новые участники, добавленные на экране счёта, и кнопка сброса используют сохранённое значение этой игры.
-    - `stepSize` — глобальный, пишется в DataStore (как и в `SettingsScreen`).
+    - `stepSize` — **по-игровой**: пока шаг у игры не сохраняли, показывается значение `step_size` из DataStore; при «Начать/Продолжить» шаг сохраняется в `games.stepSize`. В DataStore шаг не пишется. Кнопки `−`/`+` и `ScoreInputDialog` используют шаг этой игры.
   - Кнопка внизу:
-    - нет активных игроков (`players.none { it.isActive }`) → disabled, подпись «Начать».
-    - `!started` → «Начать»: `GameRepository.startSession(gameId, initialScore)` — одна транзакция: сброс счетов всех игроков игры к `initialScore` и установка `startedAt`, `lastPlayedAt`, `initialScore`. История при этом не создаётся. Переход на `counter/{gameId}`.
-    - `started` → «Продолжить»: обновляет `games.lastPlayedAt` и `games.initialScore`, **не сбрасывая** текущие счета, переход на `counter/{gameId}`.
+    - нет активных игроков (`players.none { it.isActive }`) → disabled; подпись зависит от состояния — «Начать» или «Продолжить».
+    - `!started` → «Начать»: `GameRepository.startSession(gameId, initialScore, stepSize)` — одна транзакция: сброс счетов всех игроков игры к `initialScore` и установка `startedAt`, `lastPlayedAt`, `initialScore`, `stepSize`. История при этом не создаётся. Переход на `counter/{gameId}`.
+    - `started` → «Продолжить»: обновляет `games.lastPlayedAt`, `games.initialScore` и `games.stepSize`, **не сбрасывая** текущие счета, переход на `counter/{gameId}`.
   - Системный back → `games`.
 
 #### 2.2.3. `ScoreCounterScreen`
@@ -118,7 +119,7 @@ games  ──────────────► setup/{gameId} ────
 - **UiState:** `Content(gameName, players: List<PlayerUi>, query: String, dialog: DialogState?)`.
 - **TopAppBar:**
   - `title = gameName`
-  - actions: `+` (открывает `PlayerEditDialog` в режиме Create), `↻` (сброс), `🏁` (Завершить игру), `History` (иконка часов/списка), `⋮` (меню → «Настройки»).
+  - actions: `+` (открывает `PlayerEditDialog` в режиме Create), `↻` (сброс), `History` (иконка часов), `🏁` (Завершить игру).
 - **Состав:** на экран попадают только активные игроки (`isActive = true`).
 - **Адаптивность** (по числу активных игроков):
   - **1 игрок:** карточка на весь экран, фон = `colorHex` игрока, счёт крупный (≈ 112 sp). Боковые `−`/`+` **не показываются**; только нижние `−`/`+` увеличенного размера (высота 208 dp, ширина заполняет доступное место, символ ≈ 96 sp). До краёв экрана и между кнопками — одинаковый отступ 28 dp. Шапка: аватар + имя (тап → `PlayerEditDialog` Edit).
@@ -128,14 +129,13 @@ games  ──────────────► setup/{gameId} ────
 - **Цвет текста/кнопок** на фоне игрока — вычисляется по яркости `colorHex` (`Color.luminance() > 0.5` → тёмный текст, иначе светлый).
 - **Действия:**
   - `+`/`−` → `viewModel.changeScore(playerId, +stepSize / -stepSize)` → немедленная запись в Room.
-  - Тап по счёту → `ScoreInputDialog` (текущее значение, −/+ на `stepSize`, Save).
+  - Тап по счёту → `ScoreInputDialog` (текущее значение, −/+ на `stepSize`, «Сохранить»).
   - Тап по аватару/имени → `PlayerEditDialog` (Edit) — тот же диалог, что и при создании, с кнопкой «Удалить».
-  - **Удаление игрока** (кнопка в диалоге Edit) → `GamePlayerRepository.removePlayer(playerId)`; игрок исчезает из `game_players`, экран перестраивается (например, 2 → 1 игрок).
+  - **Удаление игрока** (кнопка в диалоге Edit) → `GamePlayerRepository.removePlayer(playerId)` ставит `game_players.isDeleted = 1` и `isActive = 0`; игрок исчезает из состава и экрана счёта, но строка остаётся для истории. Экран перестраивается (например, 2 → 1 игрок).
   - `↻` «Сбросить счётчики» → **создать снимок истории** (`HistoryEntity` с `playersJson` текущих очков) **и затем** сбросить все `score` к `games.initialScore` — значению, сохранённому для этой игры при «Начать/Продолжить». Остаёмся на экране.
   - `🏁` «Завершить игру» → диалог подтверждения «Завершить игру? Текущие очки сохранятся в историю.» → при подтверждении: одной транзакцией создать снимок истории и снять `games.startedAt` (`NULL`), **не** меняя счета, перейти на `games` (`popBackStack("games", inclusive = false)`). После повторного открытия игры setup показывает «Начать».
   - `+` в TopAppBar → `PlayerEditDialog` (Create) **напрямую**, без промежуточного диалога выбора; лимит 15 проверяется в ViewModel до открытия/сохранения.
   - `History` → `history/{gameId}`.
-  - `⋮` → `settings`.
 - **Поиск:** `query` хранится в ViewModel (переживает рекомпозицию), фильтрация — в `players.filter { it.name.contains(query, ignoreCase = true) }`.
 
 **Различия кнопок сброса и завершения:**
@@ -148,49 +148,45 @@ games  ──────────────► setup/{gameId} ────
 #### 2.2.4. `HistoryScreen`
 - **ViewModel:** `HistoryViewModel(gameId)`.
 - **UiState:** `Loading` | `Empty` | `Content(records: List<HistoryRecordUi>)`.
-- **Поведение:** `LazyColumn` записей (дата `finishedAt` в формате `dd.MM.yyyy HH:mm`, название игры, краткий список участников). Тап → `history/detail/{historyId}`. Свайп или иконка корзины → подтверждение → удаление.
+- **Поведение:** `LazyColumn` записей (дата `finishedAt` в формате `dd.MM.yyyy HH:mm`, название игры, краткий список участников). Имя, цвет и аватар участника берутся из текущей строки `game_players` по `playerId`, включая мягко удалённых игроков; счёт остаётся значением из снимка. Тап → `history/detail/{historyId}`. Иконка корзины → подтверждение → удаление.
 - **Данные:** `history` WHERE `gameId = :gameId` ORDER BY `finishedAt DESC`.
 
 #### 2.2.5. `HistoryDetailScreen`
 - **ViewModel:** `HistoryDetailViewModel(historyId)`.
 - **UiState:** `Content(record: HistoryRecordUi)`.
-- **Поведение:** заголовок — название игры и дата; список участников с итоговыми очками (имя, цвет, аватар, счёт). Кнопка удаления в TopAppBar.
+- **Поведение:** заголовок — название игры и дата; список участников с итоговыми очками (имя, цвет, аватар, счёт). Данные профиля подтягиваются по `playerId`; счёт — из снимка. Кнопка удаления в TopAppBar.
 
-#### 2.2.6. `SettingsScreen`
-- **ViewModel:** `SettingsViewModel`.
-- **UiState:** `Content(stepSize: Int, initialScore: Int)`.
-- **Поведение:** два `OutlinedTextField` с числовым вводом + кнопки −/+. Изменения сразу пишутся в DataStore. Кнопка «Назад» — системная.
+#### 2.2.6. Отдельный экран настроек
+В текущей версии отсутствует: `SettingsScreen`, `SettingsViewModel`, маршрут `settings` и пункт меню `⋮` не реализованы. `stepSize` задаётся на `GameSetupScreen` и хранится в `games.stepSize`; DataStore `step_size` используется только как значение по умолчанию для игры, у которой шаг ещё не сохранён.
 
 ### 2.3. Диалоги
 
 #### `PlayerEditDialog` — единый для Create и Edit
 
-Один Composable, режим определяется наличием `playerId` (или `mode: Create | Edit`).
+Один Composable, режим определяется значением `player` (`null` — Create, иначе Edit).
 
 **Общие элементы:**
-- Верхняя строка:
-  - `X` — закрыть без сохранения;
-  - **кнопка «Удалить» (корзина)** — видима в режиме Edit, скрыта/disabled в режиме Create;
-- Горизонтальный `LazyRow` встроенных аватарок (`R.drawable.avatar_*`), центральная иконка — камера (заглушка, `enabled = false`, тултип «Скоро»);
+- Заголовок «Новый участник» / «Изменить участника» и кнопка `X` — закрыть без сохранения;
 - `OutlinedTextField` имени;
-- Цветовой круг (`Canvas` — `drawCircle` с `Brush.sweepGradient` + обработка тапа по углу/радиусу) и сетка 10 фиксированных оттенков (5 светлых, 5 тёмных). На выбранном — галочка.
-- Кнопка «Save».
+- Блок «Цвет»: цветовой круг (`Canvas`; угол задаёт hue, радиус — saturation) и сетка 10 фиксированных оттенков (5 светлых, 5 тёмных). На выбранном фиксированном оттенке — галочка, рядом с заголовком — превью текущего цвета.
+- Блок «Аватар»: горизонтальный `LazyRow` встроенных аватарок (`R.drawable.avatar_*`) и в конце неактивная иконка камеры-заглушки (`enabled = false`, подпись для доступности «Камера, скоро»).
+- Нижний ряд действий: **«Удалить»** с корзиной (только в режиме Edit), «Отмена» и «Сохранить».
 
 **Поведение:**
 - **Create:**
-  - Сохранение → проверка лимита 15 (в ViewModel) → `GamePlayerRepository.addPlayer(gameId, name, colorHex, avatarResId, initialScore)`.
+  - «Сохранить» → проверка лимита 15 (в ViewModel) → `GamePlayerRepository.addPlayer(gameId, name, colorHex, avatarResId, initialScore)`.
   - `initialScore` берётся из поля `GameSetupScreen` (на `ScoreCounterScreen` — из DataStore `initial_score` как дефолт).
 - **Edit:**
   - Открывается по тапу на игрока на `GameSetupScreen` и `ScoreCounterScreen`.
-  - Сохранение → `GamePlayerRepository.updatePlayer(playerId, name, colorHex, avatarResId)`.
-  - **Удалить** → диалог подтверждения «Удалить игрока из игры?» → «Удалить» → `GamePlayerRepository.removePlayer(playerId)`; закрыть `PlayerEditDialog`.
+  - «Сохранить» → `GamePlayerRepository.updatePlayer(playerId, name, colorHex, avatarResId)`.
+  - **Удалить** → диалог подтверждения «Удалить игрока из игры?» → «Удалить» → `GamePlayerRepository.removePlayer(playerId)` (мягкое удаление: `isDeleted = 1`, `isActive = 0`); закрыть `PlayerEditDialog`. Запись игрока остаётся в БД для истории и удаляется только вместе с игрой.
 
 > `AddPlayerDialog` **удалён**. Кнопка `+` в TopAppBar `ScoreCounterScreen` и «Добавить участника» на `GameSetupScreen` открывают `PlayerEditDialog` в режиме Create.
 
 #### `ScoreInputDialog`
 - Поле ввода целого числа (`KeyboardType.Number`, допускается `-`).
 - Кнопки `−` / `+` меняют значение на `stepSize`.
-- «Save» — применяет; `X` — закрывает без изменений.
+- «Сохранить» — применяет; `X` — закрывает без изменений.
 - Открывается по тапу на счёт.
 
 #### Диалог подтверждения «Завершить игру»
@@ -204,7 +200,7 @@ games  ──────────────► setup/{gameId} ────
 
 ### 3.1. Room
 
-**База:** `AppDatabase` (version 5, `exportSchema = false`). Миграции 1→2→3→4→5 сохраняют данные: в v2 добавляются профили и история, в v3 профили удаляются и добавляется `games.startedAt`, в v4 — `game_players.isActive`, в v5 — `games.initialScore`.
+**База:** `AppDatabase` (version 7, `exportSchema = false`). Миграции 1→2→3→4→5→6→7 сохраняют данные: в v2 добавляются профили и история, в v3 профили удаляются и добавляется `games.startedAt`, в v4 — `game_players.isActive`, в v5 — `games.initialScore`, в v6 — `games.stepSize`, в v7 — `game_players.isDeleted` и привязка старых записей истории к `playerId`.
 
 #### `GameEntity` → `games`
 | Поле | Тип | Примечание |
@@ -215,6 +211,7 @@ games  ──────────────► setup/{gameId} ────
 | `lastPlayedAt` | `Long` | epoch millis, обновляется при старте сессии |
 | `startedAt` | `Long?` | `null` — сессия ещё не запускалась или уже завершена; заполняется при нажатии «Начать» на setup и очищается при завершении игры. Используется для различения кнопки «Начать» / «Продолжить» |
 | `initialScore` | `Int` | стартовый счёт, сохранённый для игры при «Начать/Продолжить»; источник для сброса и новых участников этой игры |
+| `stepSize` | `Int?` | шаг изменения очков конкретной игры; `null` — шаг ещё не сохраняли, действует значение `step_size` из DataStore |
 
 #### `GamePlayerEntity` → `game_players` (единственная таблица игроков)
 | Поле | Тип | Примечание |
@@ -228,6 +225,7 @@ games  ──────────────► setup/{gameId} ────
 | `score` | `Int` | текущий счёт |
 | `initialScore` | `Int` | стартовое значение, с которым игрок был добавлен (при сбросе синхронизируется с `games.initialScore`) |
 | `isActive` | `Boolean` | участие в текущей партии; по умолчанию `true` |
+| `isDeleted` | `Boolean` | мягкое удаление: игрок скрыт из состава и счёта, но остаётся для истории; по умолчанию `false` |
 
 > Таблица `player_profiles`, поле `profileId`, `PlayerProfileEntity`, `PlayerProfileDao` **удалены**. Глобального пула профилей нет.
 
@@ -243,16 +241,19 @@ games  ──────────────► setup/{gameId} ────
 ```kotlin
 @Serializable
 data class HistoryPlayer(
-    val name: String,
-    val colorHex: String,
-    val avatarResId: Int,
+    val playerId: Long? = null,   // новые снимки хранят только playerId и score
+    val name: String = "",        // legacy-поля только для старых снимков
+    val colorHex: String = "",
+    val avatarResId: Int = 0,
     val score: Int
 )
 ```
 
+> Для новых снимков в JSON пишутся только `playerId` и `score`. Профиль (имя, цвет, аватар) при показе истории читается из `game_players` по `playerId`; поэтому переименование игрока сразу отражается в истории. Мягко удалённые игроки остаются доступны для этого чтения. Legacy-поля сохраняются только у старых снимков, которые не удалось однозначно привязать к игроку.
+
 #### DAO (ключевые методы)
 - `GameDao`: `observeAll(): Flow<List<GameEntity>>`, `insert(game): Long`, `startSession(id, ts, initialScore)`, `getById(id): GameEntity?`.
-- `GamePlayerDao`: `observeByGame(gameId): Flow<List<GamePlayerEntity>>`, `insert(player): Long`, `updateScore(playerId, score)`, `updatePlayer(playerId, name, colorHex, avatarResId)`, `deleteById(playerId)`, `resetScores(gameId, initialScore)` (ставит `score` и `initialScore` всем строкам игры), `countByGame(gameId): Int`, `getByGame(gameId): List<GamePlayerEntity>`.
+- `GamePlayerDao`: `observeByGame(gameId): Flow<List<GamePlayerEntity>>` (без удалённых), `observeAllByGame(gameId)` (включая мягко удалённых — для истории), `observeActiveByGame(gameId)`, `insert(player): Long`, `updateScore(playerId, score)`, `updatePlayer(playerId, name, colorHex, avatarResId)`, `updateActive`, `softDeleteById(playerId)`, `resetScores(gameId, initialScore)` (без удалённых), `countByGame(gameId): Int` (без удалённых), `getByGame(gameId): List<GamePlayerEntity>`, `getActiveByGame(gameId)`.
 - `HistoryDao`: `observeByGame(gameId): Flow<List<HistoryEntity>>`, `insert(history): Long`, `deleteById(id)`, `getById(id): HistoryEntity?`.
 
 ### 3.2. DataStore Preferences
@@ -271,7 +272,9 @@ suspend fun setStepSize(value: Int)
 suspend fun setInitialScore(value: Int)
 ```
 
-### 3.3. Семантика `initialScore`
+`step_size` — общий шаг по умолчанию: он подставляется в setup игры, у которой `games.stepSize = null`. В текущей версии `setStepSize()` из UI не вызывается, потому что шаг меняется только на экране игры и сохраняется в `games.stepSize`. `initial_score` — значение по умолчанию для поля стартового счёта новой игры.
+
+### 3.3. Семантика `initialScore` и `stepSize`
 
 | Где | Что значит | Когда используется |
 |---|---|---|
@@ -281,10 +284,19 @@ suspend fun setInitialScore(value: Int)
 
 Кнопка сброса читает только `games.initialScore` этой игры и DataStore не изменяет.
 
+`stepSize`:
+
+| Где | Что значит | Когда используется |
+|---|---|---|
+| `settings.stepSize` (DataStore) | общий шаг по умолчанию | показывается в setup игры, у которой шаг ещё не сохраняли |
+| `games.stepSize` (Room) | шаг конкретной игры | сохраняется при «Начать/Продолжить»; используется на экране счёта, в `ScoreInputDialog` и для новых участников этой игры |
+
+При смене шага на одном экране setup он не влияет на другие игры; в DataStore шаг из setup не пишется.
+
 ### 3.4. Репозитории
 
-- `GameRepository` — CRUD игр, `createGame(name)`, `observeGames()`, `startSession(gameId, initialScore)` (транзакция: сброс счетов игроков + установка `startedAt`, `lastPlayedAt`, `initialScore`), `continueSession(gameId, initialScore)` (обновляет `lastPlayedAt` и `initialScore`, счета не меняет).
-- `GamePlayerRepository` — `observePlayers(gameId)`, `observeActivePlayers(gameId)`, `addPlayer(gameId, name, colorHex, avatarResId, initialScore): Long` (создаёт одну строку; `score = initialScore`), `updatePlayer(playerId, name, colorHex, avatarResId)`, `setActive(playerId, isActive)`, `removePlayer(playerId)`, `changeScore(playerId, delta)`, `setScore(playerId, score)`, `resetAll(gameId)` (транзакция: снимок активных + `resetScores(gameId, game.initialScore)`), `finishSession(gameId)` (транзакция: снимок активных + `games.startedAt = NULL`, счета не меняются), `count(gameId)`.
+- `GameRepository` — CRUD игр, `createGame(name)`, `observeGames()`, `startSession(gameId, initialScore, stepSize)` (транзакция: сброс счетов игроков + установка `startedAt`, `lastPlayedAt`, `initialScore`, `stepSize`), `continueSession(gameId, initialScore, stepSize)` (обновляет `lastPlayedAt`, `initialScore` и `stepSize`, счета не меняет).
+- `GamePlayerRepository` — `observePlayers(gameId)` (без удалённых), `observeAllPlayers(gameId)` (включая удалённых — для истории), `observeActivePlayers(gameId)`, `addPlayer(gameId, name, colorHex, avatarResId, initialScore): Long` (создаёт одну строку; `score = initialScore`), `updatePlayer(playerId, name, colorHex, avatarResId)`, `setActive(playerId, isActive)`, `removePlayer(playerId)` (мягкое удаление), `changeScore(playerId, delta)`, `setScore(playerId, score)`, `resetAll(gameId)` (транзакция: снимок активных + `resetScores(gameId, game.initialScore)`), `finishSession(gameId)` (транзакция: снимок активных + `games.startedAt = NULL`, счета не меняются), `count(gameId)`.
 - `HistoryRepository` — `snapshot(gameId, gameName, players)`, `observeByGame(gameId)`, `delete(id)`, `get(id)`.
 - `SettingsRepository` — см. выше.
 - `ProfileRepository` — **удалён**.
@@ -314,7 +326,7 @@ suspend fun setInitialScore(value: Int)
 
 ### Итерация 3 — `GameSetupScreen`
 - `GameSetupViewModel`, экран состава игры (`LazyColumn` `game_players`) + «Добавить участника» → `PlayerEditDialog` (Create); тап по строке → `PlayerEditDialog` (Edit); лимит 15; поля `initialScore`/`stepSize`; кнопка «Начать»/«Продолжить» по `startedAt`.
-- Создание `game_players` при добавлении участника (одна строка на игрока); `GameRepository.startSession(gameId, initialScore)` при старте; переход на `counter/{gameId}` без удаления меню игры из стека.
+- Создание `game_players` при добавлении участника (одна строка на игрока); `GameRepository.startSession(gameId, initialScore, stepSize)` при старте; переход на `counter/{gameId}` без удаления меню игры из стека.
 - **Готово, если:** можно добавлять/редактировать/удалять участников игры, задать параметры, начать сессию; лимит 15 соблюдается; данные переживают перезапуск; кнопка переключается «Начать» → «Продолжить» после старта.
 
 ### Итерация 4 — `ScoreCounterScreen` (базовый, 3–15 игроков)
@@ -330,12 +342,12 @@ suspend fun setInitialScore(value: Int)
 - **Готово, если:** при 1/2/3+ игроках экран перестраивается корректно, кнопки нужного размера, текст читаем.
 
 ### Итерация 6 — `PlayerEditDialog`
-- Единый диалог Create/Edit: X, корзина (только в режиме Edit), `LazyRow` аватарок с камерой-заглушкой, TextField имени, цветовой круг Canvas + сетка 10 оттенков с галочкой, Save.
+- Единый диалог Create/Edit: заголовок с X, TextField имени, цветовой круг Canvas + сетка 10 оттенков с галочкой, `LazyRow` аватарок с камерой-заглушкой в конце, нижний ряд с корзиной (только в режиме Edit), «Отмена» и «Сохранить».
 - В режиме Edit: кнопка «Удалить» → подтверждение → `removePlayer(playerId)`; игрок исчезает из `game_players` (глобальных профилей нет).
 - **Готово, если:** изменения имени/цвета/аватарки сохраняются и отражаются на экране подсчёта и setup; удаление убирает игрока из текущей игры; лимит 15 соблюдается при создании.
 
 ### Итерация 7 — `ScoreInputDialog` + сброс + завершение + `+` в TopAppBar
-- Диалог ручного ввода счёта (−/+ на `stepSize`, Save, X).
+- Диалог ручного ввода счёта (−/+ на `stepSize`, «Сохранить», X).
 - Кнопка «Сбросить счётчики» (`↻`): снимок в `history` + `resetAll(gameId)` → счета = `games.initialScore`, остаёмся на экране.
 - Кнопка «Завершить игру» (`🏁`): диалог подтверждения → снимок в `history` + снятие активной сессии → счета не меняются → возврат на `games`; повторное открытие игры показывает «Начать».
 - `+` в TopAppBar → `PlayerEditDialog` (Create) напрямую, лимит 15.
@@ -346,9 +358,10 @@ suspend fun setInitialScore(value: Int)
 - `HistoryDetailViewModel`, детальный просмотр, удаление.
 - **Готово, если:** история показывает только записи выбранной игры, детали открываются, удаление работает, JSON-снимок парсится корректно.
 
-### Итерация 9 — `SettingsScreen`
-- `SettingsViewModel`, два поля с −/+ и сохранением в DataStore.
-- **Готово, если:** изменение `stepSize`/`initialScore` влияет на новые сессии и на кнопки в `ScoreInputDialog`.
+### Итерация 9 — Отдельный экран настроек (не входит в текущую версию)
+- `SettingsScreen`, `SettingsViewModel`, маршрут `settings` и пункт меню `⋮` не реализованы и исключены из текущего объёма.
+- `stepSize` задаётся на `GameSetupScreen` и хранится в `games.stepSize`; DataStore `step_size` — только значение по умолчанию для игры без сохранённого шага.
+- **Готово, если:** шаг меняется на setup игры, сохраняется после перезапуска и не влияет на другие игры; отдельного экрана настроек нет.
 
 ### Итерация 10 — Полировка и приёмка
 - Проверка всех критериев приёмки.
@@ -366,7 +379,7 @@ suspend fun setInitialScore(value: Int)
 - **Process death:** ViewModel'и восстанавливают состояние из Room/DataStore при пересоздании; `SavedStateHandle` не обязателен, т.к. всё уже в БД. `query` поиска можно сохранять в `SavedStateHandle`.
 - **Батарея:** нет `WakeLock`, нет `AlarmManager`, нет `ForegroundService`.
 - **Память:** `LazyColumn` с ключами (`key = { it.id }`), без вложенных тяжёлых `Canvas` в списке (цветовой круг — только в диалоге).
-- **Анимации:** `AnimatedVisibility` для диалогов, `Crossfade` для смены адаптивного layout (по `players.size`), без `AnimatedContent` с большими деревьями.
+- **Анимации:** встроенная анимация `AlertDialog`; свайп-карточки на `GameListScreen` анимируют смещение через `animate()` (180 мс). Без `AnimatedVisibility`, `AnimatedContent`, `Crossfade`, `SharedTransition`.
 - **Шрифты:** системные, без кастомных `FontFamily` (экономия памяти).
 - **Темы:** `dynamicColor = false` (Material3 baseline), поддержка `isSystemInDarkTheme()`.
 
@@ -382,3 +395,4 @@ suspend fun setInitialScore(value: Int)
 6. **`initialScore`:** DataStore — дефолт поля на setup новой игры; `games.initialScore` — сохранённое стартовое значение конкретной игры, источник для сброса и новых участников. Сброс читает `games.initialScore`.
 7. **Навигация со счёта:** «Назад» и системный back возвращают в меню этой игры (`setup/{gameId}`), а не в список игр; «Завершить игру» ведёт на `games`.
 8. **Имена:** для пустых полей имени игрока и названия игры клавиатура открывается в верхнем регистре; после ввода первого символа переключается в обычный регистр.
+9. **`stepSize` — по-игровой:** меняется и показывается на setup конкретной игры, хранится в `games.stepSize`; DataStore `step_size` — только значение по умолчанию для игры, у которой шаг ещё не сохраняли. Отдельного экрана настроек нет.

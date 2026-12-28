@@ -8,16 +8,20 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface GamePlayerDao {
 
-    @Query("SELECT * FROM game_players WHERE gameId = :gameId")
+    @Query("SELECT * FROM game_players WHERE gameId = :gameId AND isDeleted = 0")
     fun observeByGame(gameId: Long): Flow<List<GamePlayerEntity>>
 
-    @Query("SELECT * FROM game_players WHERE gameId = :gameId AND isActive = 1")
+    /** Для истории: удалённые игроки тоже нужны, чтобы подтянуть их профиль. */
+    @Query("SELECT * FROM game_players WHERE gameId = :gameId")
+    fun observeAllByGame(gameId: Long): Flow<List<GamePlayerEntity>>
+
+    @Query("SELECT * FROM game_players WHERE gameId = :gameId AND isActive = 1 AND isDeleted = 0")
     fun observeActiveByGame(gameId: Long): Flow<List<GamePlayerEntity>>
 
-    @Query("SELECT * FROM game_players WHERE gameId = :gameId")
+    @Query("SELECT * FROM game_players WHERE gameId = :gameId AND isDeleted = 0")
     suspend fun getByGame(gameId: Long): List<GamePlayerEntity>
 
-    @Query("SELECT * FROM game_players WHERE gameId = :gameId AND isActive = 1")
+    @Query("SELECT * FROM game_players WHERE gameId = :gameId AND isActive = 1 AND isDeleted = 0")
     suspend fun getActiveByGame(gameId: Long): List<GamePlayerEntity>
 
     @Query("SELECT * FROM game_players WHERE id = :playerId")
@@ -38,16 +42,19 @@ interface GamePlayerDao {
     @Query("UPDATE game_players SET isActive = :isActive WHERE id = :playerId")
     suspend fun updateActive(playerId: Long, isActive: Boolean)
 
-    @Query("DELETE FROM game_players WHERE id = :playerId")
-    suspend fun deleteById(playerId: Long)
+    /** Мягкое удаление: строка остаётся для истории и удаляется только с игрой. */
+    @Query(
+        "UPDATE game_players SET isDeleted = 1, isActive = 0 WHERE id = :playerId"
+    )
+    suspend fun softDeleteById(playerId: Long)
 
     /** Сброс к стартовому счёту, сохранённому в самой игре (SPEC 3.3). */
     @Query(
         "UPDATE game_players SET score = :initialScore, initialScore = :initialScore " +
-            "WHERE gameId = :gameId"
+            "WHERE gameId = :gameId AND isDeleted = 0"
     )
     suspend fun resetScores(gameId: Long, initialScore: Int)
 
-    @Query("SELECT COUNT(*) FROM game_players WHERE gameId = :gameId")
+    @Query("SELECT COUNT(*) FROM game_players WHERE gameId = :gameId AND isDeleted = 0")
     suspend fun countByGame(gameId: Long): Int
 }

@@ -1,8 +1,11 @@
 package com.vap.scorecounter.ui.history
 
+import com.vap.scorecounter.R
+import com.vap.scorecounter.data.GamePlayerEntity
 import com.vap.scorecounter.data.HistoryEntity
 import com.vap.scorecounter.data.HistoryJson
 import com.vap.scorecounter.data.HistoryPlayer
+import com.vap.scorecounter.ui.theme.DefaultPlayerHex
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.decodeFromString
 
@@ -32,7 +35,9 @@ sealed interface HistoryDetailUiState {
     data class Content(val record: HistoryRecordUi) : HistoryDetailUiState
 }
 
-fun HistoryEntity.toHistoryRecordUi(): HistoryRecordUi {
+fun HistoryEntity.toHistoryRecordUi(
+    currentPlayers: Map<Long, GamePlayerEntity> = emptyMap()
+): HistoryRecordUi {
     val players = runCatching {
         HistoryJson.decodeFromString(
             ListSerializer(HistoryPlayer.serializer()),
@@ -45,10 +50,12 @@ fun HistoryEntity.toHistoryRecordUi(): HistoryRecordUi {
         gameName = gameName,
         finishedAt = finishedAt,
         players = players.map {
+            val current = it.playerId?.let(currentPlayers::get)
             HistoryPlayerUi(
-                name = it.name,
-                colorHex = it.colorHex,
-                avatarResId = it.avatarResId,
+                name = current?.name ?: it.name.ifBlank { "Игрок" },
+                colorHex = current?.colorHex ?: it.colorHex.ifBlank { DefaultPlayerHex },
+                avatarResId = current?.avatarResId ?: it.avatarResId.takeIf { id -> id != 0 }
+                    ?: R.drawable.avatar_1,
                 score = it.score
             )
         }

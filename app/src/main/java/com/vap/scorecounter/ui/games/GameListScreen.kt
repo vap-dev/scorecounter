@@ -127,8 +127,13 @@ fun GameListScreen(
                         if (openGameId == gameId) openGameId = null
                     },
                     onGameClick = { gameId ->
-                        openGameId = null
-                        onGameClick(gameId)
+                        // Если кнопка удаления открыта у другой карточки,
+                        // тап только закрывает её и не открывает игру.
+                        if (openGameId != null) {
+                            openGameId = null
+                        } else {
+                            onGameClick(gameId)
+                        }
                     },
                     onHistoryClick = { gameId ->
                         openGameId = null

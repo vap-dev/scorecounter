@@ -2,6 +2,7 @@ package com.vap.scorecounter.ui.history
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vap.scorecounter.data.GamePlayerRepository
 import com.vap.scorecounter.data.HistoryRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,7 +11,8 @@ import kotlinx.coroutines.launch
 
 class HistoryDetailViewModel(
     private val historyId: Long,
-    private val historyRepository: HistoryRepository
+    private val historyRepository: HistoryRepository,
+    private val gamePlayerRepository: GamePlayerRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<HistoryDetailUiState>(HistoryDetailUiState.Loading)
@@ -21,10 +23,14 @@ class HistoryDetailViewModel(
     init {
         viewModelScope.launch {
             val record = historyRepository.get(historyId)
-            _uiState.value = if (record == null) {
-                HistoryDetailUiState.NotFound
-            } else {
-                HistoryDetailUiState.Content(record.toHistoryRecordUi())
+            if (record == null) {
+                _uiState.value = HistoryDetailUiState.NotFound
+                return@launch
+            }
+            gamePlayerRepository.observeAllPlayers(record.gameId).collect { players ->
+                _uiState.value = HistoryDetailUiState.Content(
+                    record.toHistoryRecordUi(players.associateBy { it.id })
+                )
             }
         }
     }
