@@ -168,8 +168,9 @@ private fun HistoryDetailContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         PlayerAvatar(
-                            avatarResId = player.avatarResId,
+                            name = player.name,
                             colorHex = player.colorHex,
+                            customAvatarUri = player.customAvatarUri,
                             size = 44.dp
                         )
                         Spacer(Modifier.width(12.dp))

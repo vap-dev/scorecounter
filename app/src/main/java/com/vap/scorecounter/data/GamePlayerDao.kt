@@ -36,8 +36,18 @@ interface GamePlayerDao {
     @Query("UPDATE game_players SET score = score + :delta WHERE id = :playerId")
     suspend fun addScore(playerId: Long, delta: Int)
 
-    @Query("UPDATE game_players SET name = :name, colorHex = :colorHex, avatarResId = :avatarResId WHERE id = :playerId")
-    suspend fun updatePlayer(playerId: Long, name: String, colorHex: String, avatarResId: Int)
+    @Query(
+        "UPDATE game_players SET name = :name, colorHex = :colorHex, " +
+            "avatarResId = :avatarResId, customAvatarUri = :customAvatarUri " +
+            "WHERE id = :playerId"
+    )
+    suspend fun updatePlayer(
+        playerId: Long,
+        name: String,
+        colorHex: String,
+        avatarResId: Int,
+        customAvatarUri: String?
+    )
 
     @Query("UPDATE game_players SET isActive = :isActive WHERE id = :playerId")
     suspend fun updateActive(playerId: Long, isActive: Boolean)

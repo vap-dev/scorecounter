@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,6 +27,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,7 +39,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -48,10 +46,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.vap.scorecounter.data.AvatarRepository
 import com.vap.scorecounter.data.GamePlayerEntity
 import com.vap.scorecounter.ui.theme.AvatarResIds
 import com.vap.scorecounter.ui.theme.DefaultPlayerHex
@@ -72,8 +69,9 @@ import kotlin.math.sin
 @Composable
 fun PlayerEditDialog(
     player: GamePlayerEntity?,
+    avatarRepository: AvatarRepository,
     onDismiss: () -> Unit,
-    onSave: (name: String, colorHex: String, avatarResId: Int) -> Unit,
+    onSave: (name: String, colorHex: String, avatarResId: Int, customAvatarUri: String?) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
     var name by rememberSaveable(player?.id) {
@@ -82,9 +80,10 @@ fun PlayerEditDialog(
     var colorHex by rememberSaveable(player?.id) {
         mutableStateOf(player?.colorHex ?: DefaultPlayerHex)
     }
-    var avatarResId by rememberSaveable(player?.id) {
-        mutableStateOf(player?.avatarResId ?: AvatarResIds.first())
+    var customAvatarUri by rememberSaveable(player?.id) {
+        mutableStateOf(player?.customAvatarUri)
     }
+    var showAvatarPicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val selectedColor = remember(colorHex) { colorHex.toPlayerColor() }
 
@@ -182,49 +181,22 @@ fun PlayerEditDialog(
                 }
 
                 Text("Аватар", style = MaterialTheme.typography.titleSmall)
-                LazyRow(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(AvatarResIds) { resId ->
-                        val selected = resId == avatarResId
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .border(
-                                    width = if (selected) 3.dp else 1.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outline,
-                                    shape = CircleShape
-                                )
-                                .clickable { avatarResId = resId }
-                                .padding(4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            PlayerAvatar(
-                                avatarResId = resId,
-                                colorHex = colorHex,
-                                size = 32.dp
-                            )
-                        }
-                    }
-                    item {
-                        // Камера — заглушка на будущее: визуально неактивна.
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .alpha(0.45f)
-                                .semantics {
-                                    contentDescription = "Камера, скоро"
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("📷", style = MaterialTheme.typography.titleMedium)
-                        }
+                    PlayerAvatar(
+                        name = name,
+                        colorHex = colorHex,
+                        customAvatarUri = customAvatarUri,
+                        size = 64.dp
+                    )
+                    OutlinedButton(
+                        onClick = { showAvatarPicker = true },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Выбрать рисунок")
                     }
                 }
             }
@@ -248,7 +220,14 @@ fun PlayerEditDialog(
                     }
                 }
                 TextButton(
-                    onClick = { onSave(name.trim(), colorHex, avatarResId) },
+                    onClick = {
+                        onSave(
+                            name.trim(),
+                            colorHex,
+                            player?.avatarResId ?: AvatarResIds.first(),
+                            customAvatarUri
+                        )
+                    },
                     enabled = name.isNotBlank()
                 ) {
                     Text("Сохранить")
@@ -261,6 +240,17 @@ fun PlayerEditDialog(
             }
         }
     )
+
+    if (showAvatarPicker) {
+        AvatarPickerDialog(
+            currentUri = customAvatarUri,
+            playerName = name,
+            colorHex = colorHex,
+            avatarRepository = avatarRepository,
+            onSelect = { customAvatarUri = it },
+            onDismiss = { showAvatarPicker = false }
+        )
+    }
 
     if (showDeleteConfirm && onDelete != null) {
         AlertDialog(

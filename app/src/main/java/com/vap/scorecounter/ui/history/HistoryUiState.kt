@@ -13,6 +13,7 @@ data class HistoryPlayerUi(
     val name: String,
     val colorHex: String,
     val avatarResId: Int,
+    val customAvatarUri: String?,
     val score: Int
 )
 
@@ -56,6 +57,7 @@ fun HistoryEntity.toHistoryRecordUi(
                 colorHex = current?.colorHex ?: it.colorHex.ifBlank { DefaultPlayerHex },
                 avatarResId = current?.avatarResId ?: it.avatarResId.takeIf { id -> id != 0 }
                     ?: R.drawable.avatar_1,
+                customAvatarUri = current?.customAvatarUri,
                 score = it.score
             )
         }

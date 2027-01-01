@@ -26,6 +26,7 @@ class GamePlayerRepository(
         name: String,
         colorHex: String,
         avatarResId: Int,
+        customAvatarUri: String?,
         initialScore: Int
     ): Long =
         gamePlayerDao.insert(
@@ -34,6 +35,7 @@ class GamePlayerRepository(
                 name = name,
                 colorHex = colorHex,
                 avatarResId = avatarResId,
+                customAvatarUri = customAvatarUri,
                 score = initialScore,
                 initialScore = initialScore
             )
@@ -45,8 +47,19 @@ class GamePlayerRepository(
 
     suspend fun setScore(playerId: Long, score: Int) = gamePlayerDao.updateScore(playerId, score)
 
-    suspend fun updatePlayer(playerId: Long, name: String, colorHex: String, avatarResId: Int) =
-        gamePlayerDao.updatePlayer(playerId, name, colorHex, avatarResId)
+    suspend fun updatePlayer(
+        playerId: Long,
+        name: String,
+        colorHex: String,
+        avatarResId: Int,
+        customAvatarUri: String?
+    ) = gamePlayerDao.updatePlayer(
+        playerId,
+        name,
+        colorHex,
+        avatarResId,
+        customAvatarUri
+    )
 
     suspend fun setActive(playerId: Long, isActive: Boolean) =
         gamePlayerDao.updateActive(playerId, isActive)

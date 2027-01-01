@@ -72,6 +72,7 @@ class ScoreCounterViewModel(
         name: String,
         colorHex: String,
         avatarResId: Int,
+        customAvatarUri: String?,
         onAdded: () -> Unit
     ) {
         val trimmed = name.trim()
@@ -92,17 +93,30 @@ class ScoreCounterViewModel(
                 name = trimmed,
                 colorHex = colorHex,
                 avatarResId = avatarResId,
+                customAvatarUri = customAvatarUri,
                 initialScore = initialScore
             )
             onAdded()
         }
     }
 
-    fun updatePlayer(playerId: Long, name: String, colorHex: String, avatarResId: Int) {
+    fun updatePlayer(
+        playerId: Long,
+        name: String,
+        colorHex: String,
+        avatarResId: Int,
+        customAvatarUri: String?
+    ) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            gamePlayerRepository.updatePlayer(playerId, trimmed, colorHex, avatarResId)
+            gamePlayerRepository.updatePlayer(
+                playerId,
+                trimmed,
+                colorHex,
+                avatarResId,
+                customAvatarUri
+            )
         }
     }
 

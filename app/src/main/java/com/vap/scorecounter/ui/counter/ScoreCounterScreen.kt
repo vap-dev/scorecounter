@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vap.scorecounter.data.AvatarRepository
 import com.vap.scorecounter.data.GamePlayerEntity
 import com.vap.scorecounter.ui.common.PlayerAvatar
 import com.vap.scorecounter.ui.common.PlayerEditDialog
@@ -73,6 +74,7 @@ import com.vap.scorecounter.ui.theme.toPlayerColor
 @Composable
 fun ScoreCounterScreen(
     viewModel: ScoreCounterViewModel,
+    avatarRepository: AvatarRepository,
     onBack: () -> Unit,
     onFinished: () -> Unit,
     onHistory: () -> Unit
@@ -171,9 +173,10 @@ fun ScoreCounterScreen(
     if (showCreateDialog) {
         PlayerEditDialog(
             player = null,
+            avatarRepository = avatarRepository,
             onDismiss = { showCreateDialog = false },
-            onSave = { name, colorHex, avatarResId ->
-                viewModel.addPlayer(name, colorHex, avatarResId) {
+            onSave = { name, colorHex, avatarResId, customAvatarUri ->
+                viewModel.addPlayer(name, colorHex, avatarResId, customAvatarUri) {
                     showCreateDialog = false
                 }
             }
@@ -183,9 +186,16 @@ fun ScoreCounterScreen(
     editingPlayer?.let { player ->
         PlayerEditDialog(
             player = player,
+            avatarRepository = avatarRepository,
             onDismiss = { editingPlayer = null },
-            onSave = { name, colorHex, avatarResId ->
-                viewModel.updatePlayer(player.id, name, colorHex, avatarResId)
+            onSave = { name, colorHex, avatarResId, customAvatarUri ->
+                viewModel.updatePlayer(
+                    player.id,
+                    name,
+                    colorHex,
+                    avatarResId,
+                    customAvatarUri
+                )
                 editingPlayer = null
             },
             onDelete = {
@@ -258,7 +268,14 @@ private fun ScoreCounterContent(
 
         state.players.size == 1 -> {
             val player = state.players.first()
-            key(player.id, player.score, player.name, player.colorHex, player.avatarResId) {
+            key(
+                player.id,
+                player.score,
+                player.name,
+                player.colorHex,
+                player.avatarResId,
+                player.customAvatarUri
+            ) {
                 PlayerCounterCard(
                     player = player,
                     modifier = modifier
@@ -287,7 +304,14 @@ private fun ScoreCounterContent(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             state.players.forEach { player ->
-                key(player.id, player.score, player.name, player.colorHex, player.avatarResId) {
+                key(
+                    player.id,
+                    player.score,
+                    player.name,
+                    player.colorHex,
+                    player.avatarResId,
+                    player.customAvatarUri
+                ) {
                     PlayerCounterCard(
                         player = player,
                         modifier = Modifier
@@ -437,8 +461,9 @@ private fun PlayerHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         PlayerAvatar(
-            avatarResId = player.avatarResId,
+            name = player.name,
             colorHex = player.colorHex,
+            customAvatarUri = player.customAvatarUri,
             size = 42.dp
         )
         Spacer(Modifier.width(12.dp))
@@ -505,7 +530,14 @@ private fun PlayersListCounter(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(filteredPlayers, key = { it.id }) { player ->
-                    key(player.id, player.score, player.name, player.colorHex, player.avatarResId) {
+                    key(
+                        player.id,
+                        player.score,
+                        player.name,
+                        player.colorHex,
+                        player.avatarResId,
+                        player.customAvatarUri
+                    ) {
                         PlayerListRow(
                             player = player,
                             onIncrease = { onIncrease(player) },
@@ -551,8 +583,9 @@ private fun PlayerListRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PlayerAvatar(
-                    avatarResId = player.avatarResId,
+                    name = player.name,
                     colorHex = player.colorHex,
+                    customAvatarUri = player.customAvatarUri,
                     size = 40.dp
                 )
                 Spacer(Modifier.width(8.dp))

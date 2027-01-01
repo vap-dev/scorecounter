@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vap.scorecounter.data.AvatarRepository
 import com.vap.scorecounter.data.GamePlayerEntity
 import com.vap.scorecounter.ui.common.PlayerAvatar
 import com.vap.scorecounter.ui.common.PlayerEditDialog
@@ -58,6 +59,7 @@ import com.vap.scorecounter.ui.common.PlayerEditDialog
 @Composable
 fun GameSetupScreen(
     viewModel: GameSetupViewModel,
+    avatarRepository: AvatarRepository,
     onBack: () -> Unit,
     onHistory: () -> Unit,
     onStarted: (Long) -> Unit
@@ -135,9 +137,10 @@ fun GameSetupScreen(
     if (showCreateDialog) {
         PlayerEditDialog(
             player = null,
+            avatarRepository = avatarRepository,
             onDismiss = { showCreateDialog = false },
-            onSave = { name, colorHex, avatarResId ->
-                viewModel.addPlayer(name, colorHex, avatarResId) {
+            onSave = { name, colorHex, avatarResId, customAvatarUri ->
+                viewModel.addPlayer(name, colorHex, avatarResId, customAvatarUri) {
                     showCreateDialog = false
                 }
             }
@@ -147,9 +150,16 @@ fun GameSetupScreen(
     editingPlayer?.let { player ->
         PlayerEditDialog(
             player = player,
+            avatarRepository = avatarRepository,
             onDismiss = { editingPlayer = null },
-            onSave = { name, colorHex, avatarResId ->
-                viewModel.updatePlayer(player.id, name, colorHex, avatarResId)
+            onSave = { name, colorHex, avatarResId, customAvatarUri ->
+                viewModel.updatePlayer(
+                    player.id,
+                    name,
+                    colorHex,
+                    avatarResId,
+                    customAvatarUri
+                )
                 editingPlayer = null
             },
             onDelete = {
@@ -210,7 +220,14 @@ private fun GameSetupContent(
                 }
             }
             items(state.players, key = { it.id }) { player ->
-                key(player.id, player.name, player.colorHex, player.avatarResId, player.isActive) {
+                key(
+                    player.id,
+                    player.name,
+                    player.colorHex,
+                    player.avatarResId,
+                    player.customAvatarUri,
+                    player.isActive
+                ) {
                     PlayerRow(
                         player = player,
                         onClick = { onPlayerClick(player) },
@@ -280,8 +297,9 @@ private fun PlayerRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             PlayerAvatar(
-                avatarResId = player.avatarResId,
+                name = player.name,
                 colorHex = player.colorHex,
+                customAvatarUri = player.customAvatarUri,
                 size = 40.dp,
                 modifier = Modifier.alpha(if (player.isActive) 1f else 0.45f)
             )

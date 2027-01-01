@@ -3,6 +3,7 @@ package com.vap.scorecounter.di
 import android.content.Context
 import androidx.room.Room
 import com.vap.scorecounter.data.AppDatabase
+import com.vap.scorecounter.data.AvatarRepository
 import com.vap.scorecounter.data.GamePlayerRepository
 import com.vap.scorecounter.data.GameRepository
 import com.vap.scorecounter.data.HistoryRepository
@@ -10,8 +11,10 @@ import com.vap.scorecounter.data.SettingsRepository
 import com.vap.scorecounter.data.dataStore
 
 class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+
     private val database: AppDatabase by lazy {
-        Room.databaseBuilder(context, AppDatabase::class.java, "scorecounter.db")
+        Room.databaseBuilder(appContext, AppDatabase::class.java, "scorecounter.db")
             .addMigrations(
                 AppDatabase.MIGRATION_1_2,
                 AppDatabase.MIGRATION_2_3,
@@ -36,6 +39,10 @@ class AppContainer(context: Context) {
     }
 
     val settingsRepository: SettingsRepository by lazy {
-        SettingsRepository(context.dataStore)
+        SettingsRepository(appContext.dataStore)
+    }
+
+    val avatarRepository: AvatarRepository by lazy {
+        AvatarRepository(appContext)
     }
 }

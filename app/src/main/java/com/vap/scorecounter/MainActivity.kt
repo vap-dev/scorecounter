@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
                         )
                         GameSetupScreen(
                             viewModel = viewModel,
+                            avatarRepository = container.avatarRepository,
                             onBack = { navController.popBackStack() },
                             onHistory = { navController.navigate("history/$gameId") },
                             onStarted = { id ->
@@ -83,6 +84,7 @@ class MainActivity : ComponentActivity() {
                         )
                         ScoreCounterScreen(
                             viewModel = viewModel,
+                            avatarRepository = container.avatarRepository,
                             onBack = { navController.popBackStack() },
                             onFinished = {
                                 navController.popBackStack("games", inclusive = false)
