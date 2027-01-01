@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vap.scorecounter.data.GamePlayerEntity
 import com.vap.scorecounter.ui.common.PlayerAvatar
@@ -75,6 +77,12 @@ fun ScoreCounterScreen(
     onFinished: () -> Unit,
     onHistory: () -> Unit
 ) {
+    val view = LocalView.current
+    LifecycleResumeEffect(view) {
+        view.keepScreenOn = true
+        onPauseOrDispose { view.keepScreenOn = false }
+    }
+
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showCreateDialog by remember { mutableStateOf(false) }
