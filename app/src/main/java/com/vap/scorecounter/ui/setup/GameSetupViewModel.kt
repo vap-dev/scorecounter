@@ -6,18 +6,23 @@ import com.vap.scorecounter.data.GameEntity
 import com.vap.scorecounter.data.GamePlayerRepository
 import com.vap.scorecounter.data.GameRepository
 import com.vap.scorecounter.data.SettingsRepository
+import com.vap.scorecounter.data.backup.GamesBackupCodec
+import com.vap.scorecounter.data.backup.GamesBackupRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class GameSetupViewModel(
     private val gameId: Long,
     private val gameRepository: GameRepository,
     private val gamePlayerRepository: GamePlayerRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val gamesBackupRepository: GamesBackupRepository
 ) : ViewModel() {
 
     private data class Inputs(
@@ -148,6 +153,10 @@ class GameSetupViewModel(
 
     fun clearError() {
         error.value = null
+    }
+
+    suspend fun exportBackup(): String = withContext(Dispatchers.IO) {
+        GamesBackupCodec.encode(gamesBackupRepository.export(gameId))
     }
 
     fun start(onStarted: (Long) -> Unit) {

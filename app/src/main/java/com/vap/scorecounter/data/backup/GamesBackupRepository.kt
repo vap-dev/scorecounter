@@ -9,53 +9,56 @@ import com.vap.scorecounter.data.HistoryJson
 import com.vap.scorecounter.data.HistoryPlayer
 import kotlinx.serialization.builtins.ListSerializer
 
-/** Чтение и восстановление полной резервной копии игр (SPEC, итерация 12). */
+/** Чтение и восстановление резервной копии игр (SPEC, итерация 12). */
 class GamesBackupRepository(private val database: AppDatabase) {
 
     private val historyPlayersSerializer = ListSerializer(HistoryPlayer.serializer())
 
-    suspend fun export(): GamesBackup = database.withTransaction {
-        val games = database.gameDao().getAll().map { game ->
-            val players = database.gamePlayerDao().getAllByGame(game.id)
-            val history = database.historyDao().getByGame(game.id)
-            BackupGame(
-                id = game.id,
-                name = game.name,
-                createdAt = game.createdAt,
-                lastPlayedAt = game.lastPlayedAt,
-                startedAt = game.startedAt,
-                initialScore = game.initialScore,
-                stepSize = game.stepSize,
-                players = players.map { player ->
-                    BackupPlayer(
-                        id = player.id,
-                        name = player.name,
-                        colorHex = player.colorHex,
-                        avatarResId = player.avatarResId,
-                        customAvatarUri = player.customAvatarUri,
-                        score = player.score,
-                        initialScore = player.initialScore,
-                        isActive = player.isActive,
-                        isDeleted = player.isDeleted
-                    )
-                },
-                history = history.map { record ->
-                    BackupHistory(
-                        gameName = record.gameName,
-                        finishedAt = record.finishedAt,
-                        players = HistoryJson.decodeFromString(
-                            historyPlayersSerializer,
-                            record.playersJson
-                        )
-                    )
-                }
-            )
-        }
+    suspend fun export(gameId: Long): GamesBackup = database.withTransaction {
+        val game = database.gameDao().getById(gameId)
+            ?: throw GamesBackupException("Игра не найдена")
         GamesBackup(
             format = GamesBackup.FORMAT,
             version = GamesBackup.VERSION,
             exportedAt = System.currentTimeMillis(),
-            games = games
+            games = listOf(backupGame(game))
+        )
+    }
+
+    private suspend fun backupGame(game: GameEntity): BackupGame {
+        val players = database.gamePlayerDao().getAllByGame(game.id)
+        val history = database.historyDao().getByGame(game.id)
+        return BackupGame(
+            id = game.id,
+            name = game.name,
+            createdAt = game.createdAt,
+            lastPlayedAt = game.lastPlayedAt,
+            startedAt = game.startedAt,
+            initialScore = game.initialScore,
+            stepSize = game.stepSize,
+            players = players.map { player ->
+                BackupPlayer(
+                    id = player.id,
+                    name = player.name,
+                    colorHex = player.colorHex,
+                    avatarResId = player.avatarResId,
+                    customAvatarUri = player.customAvatarUri,
+                    score = player.score,
+                    initialScore = player.initialScore,
+                    isActive = player.isActive,
+                    isDeleted = player.isDeleted
+                )
+            },
+            history = history.map { record ->
+                BackupHistory(
+                    gameName = record.gameName,
+                    finishedAt = record.finishedAt,
+                    players = HistoryJson.decodeFromString(
+                        historyPlayersSerializer,
+                        record.playersJson
+                    )
+                )
+            }
         )
     }
 

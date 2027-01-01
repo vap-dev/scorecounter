@@ -56,7 +56,8 @@ class MainActivity : ComponentActivity() {
                                         gameId = gameId,
                                         gameRepository = container.gameRepository,
                                         gamePlayerRepository = container.gamePlayerRepository,
-                                        settingsRepository = container.settingsRepository
+                                        settingsRepository = container.settingsRepository,
+                                        gamesBackupRepository = container.gamesBackupRepository
                                     )
                                 }
                             }

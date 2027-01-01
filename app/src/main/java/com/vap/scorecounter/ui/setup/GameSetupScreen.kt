@@ -1,5 +1,6 @@
 package com.vap.scorecounter.ui.setup
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,11 +42,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,8 +56,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vap.scorecounter.data.AvatarRepository
 import com.vap.scorecounter.data.GamePlayerEntity
+import com.vap.scorecounter.data.backup.GamesBackupException
 import com.vap.scorecounter.ui.common.PlayerAvatar
 import com.vap.scorecounter.ui.common.PlayerEditDialog
+import com.vap.scorecounter.ui.games.GamesBackupFile
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,10 +72,15 @@ fun GameSetupScreen(
     onStarted: (Long) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val content = uiState as? GameSetupUiState.Content
+    val gameName = content?.gameName.orEmpty()
     val snackbarHostState = remember { SnackbarHostState() }
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingPlayer by remember { mutableStateOf<GamePlayerEntity?>(null) }
-    val error = (uiState as? GameSetupUiState.Content)?.error
+    var backupBusy by remember { mutableStateOf(false) }
+    val error = content?.error
 
     LaunchedEffect(error) {
         if (error != null) {
@@ -84,8 +96,7 @@ fun GameSetupScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    val name = (uiState as? GameSetupUiState.Content)?.gameName.orEmpty()
-                    Text(name.ifBlank { "Настройка игры" })
+                    Text(gameName.ifBlank { "Настройка игры" })
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -101,6 +112,37 @@ fun GameSetupScreen(
                                 contentDescription = "История"
                             }
                         )
+                    }
+                    TextButton(
+                        onClick = {
+                            val name = gameName
+                            scope.launch {
+                                backupBusy = true
+                                try {
+                                    val json = viewModel.exportBackup()
+                                    val file = GamesBackupFile.write(context, json, name)
+                                    GamesBackupFile.share(context, file, name)
+                                } catch (exception: GamesBackupException) {
+                                    Toast.makeText(
+                                        context,
+                                        exception.message
+                                            ?: "Не удалось сформировать файл экспорта",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                } catch (_: Exception) {
+                                    Toast.makeText(
+                                        context,
+                                        "Не удалось сформировать файл экспорта",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                } finally {
+                                    backupBusy = false
+                                }
+                            }
+                        },
+                        enabled = content != null && !backupBusy
+                    ) {
+                        Text("Экспорт")
                     }
                 }
             )

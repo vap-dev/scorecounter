@@ -37,10 +37,6 @@ class GameListViewModel(
         }
     }
 
-    suspend fun exportBackup(): String = withContext(Dispatchers.IO) {
-        GamesBackupCodec.encode(gamesBackupRepository.export())
-    }
-
     suspend fun importBackup(json: String): Int = withContext(Dispatchers.IO) {
         gamesBackupRepository.import(GamesBackupCodec.decode(json))
     }

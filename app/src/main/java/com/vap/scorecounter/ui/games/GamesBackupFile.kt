@@ -14,34 +14,58 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Файловые операции резервной копии игр: cache, FileProvider, SAF. */
 internal object GamesBackupFile {
 
     const val MIME_TYPE = "application/json"
     private const val MAX_BYTES = 32L * 1024 * 1024
+    private const val MAX_GAME_NAME_LENGTH = 40
+    private val InvalidFileNameChars = Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]")
 
-    suspend fun write(context: Context, json: String): File = withContext(Dispatchers.IO) {
-        val directory = File(context.cacheDir, "exports").apply { mkdirs() }
-        val file = File(directory, "scorecounter-games-${System.currentTimeMillis()}.json")
-        file.writeText(json, Charsets.UTF_8)
-        file
+    suspend fun write(context: Context, json: String, gameName: String): File =
+        withContext(Dispatchers.IO) {
+            val directory = File(context.cacheDir, "exports").apply { mkdirs() }
+            val file = File(directory, exportFileName(gameName, System.currentTimeMillis()))
+            file.writeText(json, Charsets.UTF_8)
+            file
+        }
+
+    internal fun exportFileName(gameName: String, timestamp: Long): String {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US)
+            .format(Date(timestamp))
+        return "scorecounter-${sanitizeGameName(gameName)}-$stamp.json"
     }
 
-    fun share(context: Context, file: File) {
+    internal fun sanitizeGameName(gameName: String): String {
+        val cleaned = gameName
+            .replace(InvalidFileNameChars, "_")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(MAX_GAME_NAME_LENGTH)
+            .trim()
+            .trim('.')
+        return cleaned.ifBlank { "game" }
+    }
+
+    fun share(context: Context, file: File, gameName: String) {
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
             file
         )
+        val displayName = gameName.trim().ifBlank { "Игра" }
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = MIME_TYPE
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "Резервная копия игр ScoreCounter")
+            putExtra(Intent.EXTRA_SUBJECT, "Экспорт игры «$displayName» — ScoreCounter")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            clipData = ClipData.newRawUri("Резервная копия игр", uri)
+            clipData = ClipData.newRawUri("Игра «$displayName»", uri)
         }
-        val chooser = Intent.createChooser(sendIntent, "Экспорт игр").apply {
+        val chooser = Intent.createChooser(sendIntent, "Экспорт игры").apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         try {

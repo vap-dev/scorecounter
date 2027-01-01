@@ -99,7 +99,6 @@ fun GameListScreen(
     var pendingDelete by remember { mutableStateOf<GameSummary?>(null) }
     var openGameId by remember { mutableStateOf<Long?>(null) }
     var backupBusy by remember { mutableStateOf(false) }
-    val hasGames = (uiState as? GameListUiState.Content)?.games?.isNotEmpty() == true
 
     val openBackup = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -153,29 +152,6 @@ fun GameListScreen(
                         enabled = !backupBusy
                     ) {
                         Text("Импорт")
-                    }
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                backupBusy = true
-                                try {
-                                    val json = viewModel.exportBackup()
-                                    val file = GamesBackupFile.write(context, json)
-                                    GamesBackupFile.share(context, file)
-                                } catch (_: Exception) {
-                                    Toast.makeText(
-                                        context,
-                                        "Не удалось сформировать файл экспорта",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                } finally {
-                                    backupBusy = false
-                                }
-                            }
-                        },
-                        enabled = hasGames && !backupBusy
-                    ) {
-                        Text("Экспорт")
                     }
                     IconButton(onClick = { showInfoDialog = true }) {
                         Icon(Icons.Default.Info, contentDescription = "О приложении")
