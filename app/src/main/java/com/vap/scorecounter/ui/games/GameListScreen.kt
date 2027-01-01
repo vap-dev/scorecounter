@@ -1,5 +1,8 @@
 package com.vap.scorecounter.ui.games
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -55,6 +58,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -65,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vap.scorecounter.BuildConfig
 import com.vap.scorecounter.R
 import com.vap.scorecounter.data.GameSummary
+import com.vap.scorecounter.data.backup.GamesBackupException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -86,17 +91,92 @@ fun GameListScreen(
     onHistoryClick: (Long) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showCreateDialog by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
     var gameName by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<GameSummary?>(null) }
     var openGameId by remember { mutableStateOf<Long?>(null) }
+    var backupBusy by remember { mutableStateOf(false) }
+    val hasGames = (uiState as? GameListUiState.Content)?.games?.isNotEmpty() == true
+
+    val openBackup = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            backupBusy = true
+            try {
+                val json = GamesBackupFile.read(context, uri)
+                val count = viewModel.importBackup(json)
+                val message = if (count == 0) {
+                    "В файле нет игр"
+                } else {
+                    "Импортировано игр: $count"
+                }
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            } catch (exception: GamesBackupException) {
+                Toast.makeText(
+                    context,
+                    exception.message ?: "Некорректный файл",
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (_: Exception) {
+                Toast.makeText(
+                    context,
+                    "Не удалось импортировать игры",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                backupBusy = false
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Игры") },
                 actions = {
+                    TextButton(
+                        onClick = {
+                            openBackup.launch(
+                                arrayOf(
+                                    "application/json",
+                                    "text/plain",
+                                    "application/octet-stream",
+                                    "*/*"
+                                )
+                            )
+                        },
+                        enabled = !backupBusy
+                    ) {
+                        Text("Импорт")
+                    }
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                backupBusy = true
+                                try {
+                                    val json = viewModel.exportBackup()
+                                    val file = GamesBackupFile.write(context, json)
+                                    GamesBackupFile.share(context, file)
+                                } catch (_: Exception) {
+                                    Toast.makeText(
+                                        context,
+                                        "Не удалось сформировать файл экспорта",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                } finally {
+                                    backupBusy = false
+                                }
+                            }
+                        },
+                        enabled = hasGames && !backupBusy
+                    ) {
+                        Text("Экспорт")
+                    }
                     IconButton(onClick = { showInfoDialog = true }) {
                         Icon(Icons.Default.Info, contentDescription = "О приложении")
                     }

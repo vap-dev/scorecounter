@@ -24,6 +24,10 @@ interface GamePlayerDao {
     @Query("SELECT * FROM game_players WHERE gameId = :gameId AND isActive = 1 AND isDeleted = 0")
     suspend fun getActiveByGame(gameId: Long): List<GamePlayerEntity>
 
+    /** Для резервной копии: все строки состава, включая мягко удалённых игроков. */
+    @Query("SELECT * FROM game_players WHERE gameId = :gameId ORDER BY id")
+    suspend fun getAllByGame(gameId: Long): List<GamePlayerEntity>
+
     @Query("SELECT * FROM game_players WHERE id = :playerId")
     suspend fun getById(playerId: Long): GamePlayerEntity?
 

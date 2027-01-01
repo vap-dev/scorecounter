@@ -11,6 +11,9 @@ interface HistoryDao {
     @Query("SELECT * FROM history WHERE gameId = :gameId ORDER BY finishedAt DESC")
     fun observeByGame(gameId: Long): Flow<List<HistoryEntity>>
 
+    @Query("SELECT * FROM history WHERE gameId = :gameId ORDER BY finishedAt DESC")
+    suspend fun getByGame(gameId: Long): List<HistoryEntity>
+
     @Query("SELECT * FROM history WHERE id = :id")
     suspend fun getById(id: Long): HistoryEntity?
 

@@ -33,7 +33,12 @@ class MainActivity : ComponentActivity() {
                     composable("games") {
                         val viewModel: GameListViewModel = viewModel(
                             factory = viewModelFactory {
-                                initializer { GameListViewModel(container.gameRepository) }
+                                initializer {
+                                    GameListViewModel(
+                                        container.gameRepository,
+                                        container.gamesBackupRepository
+                                    )
+                                }
                             }
                         )
                         GameListScreen(

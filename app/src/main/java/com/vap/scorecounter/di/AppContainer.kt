@@ -8,6 +8,7 @@ import com.vap.scorecounter.data.GamePlayerRepository
 import com.vap.scorecounter.data.GameRepository
 import com.vap.scorecounter.data.HistoryRepository
 import com.vap.scorecounter.data.SettingsRepository
+import com.vap.scorecounter.data.backup.GamesBackupRepository
 import com.vap.scorecounter.data.dataStore
 
 class AppContainer(context: Context) {
@@ -36,6 +37,10 @@ class AppContainer(context: Context) {
 
     val historyRepository: HistoryRepository by lazy {
         HistoryRepository(database.historyDao())
+    }
+
+    val gamesBackupRepository: GamesBackupRepository by lazy {
+        GamesBackupRepository(database)
     }
 
     val settingsRepository: SettingsRepository by lazy {

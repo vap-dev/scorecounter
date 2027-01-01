@@ -21,6 +21,9 @@ interface GameDao {
     @Query("SELECT * FROM games ORDER BY lastPlayedAt DESC")
     fun observeAll(): Flow<List<GameEntity>>
 
+    @Query("SELECT * FROM games ORDER BY lastPlayedAt DESC")
+    suspend fun getAll(): List<GameEntity>
+
     @Query("SELECT * FROM games WHERE id = :id")
     suspend fun getById(id: Long): GameEntity?
 
