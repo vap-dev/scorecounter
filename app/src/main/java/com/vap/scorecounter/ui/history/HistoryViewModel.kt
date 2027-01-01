@@ -3,15 +3,18 @@ package com.vap.scorecounter.ui.history
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vap.scorecounter.data.GamePlayerRepository
+import com.vap.scorecounter.data.HistoryImportResult
 import com.vap.scorecounter.data.HistoryRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class HistoryViewModel(
-    gameId: Long,
+    private val gameId: Long,
     private val historyRepository: HistoryRepository,
     gamePlayerRepository: GamePlayerRepository
 ) : ViewModel() {
@@ -34,5 +37,9 @@ class HistoryViewModel(
         viewModelScope.launch {
             historyRepository.delete(historyId)
         }
+    }
+
+    suspend fun importCsv(csv: String): HistoryImportResult = withContext(Dispatchers.IO) {
+        historyRepository.importCsv(gameId, csv)
     }
 }

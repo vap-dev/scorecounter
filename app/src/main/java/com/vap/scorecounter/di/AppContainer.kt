@@ -36,7 +36,7 @@ class AppContainer(context: Context) {
     }
 
     val historyRepository: HistoryRepository by lazy {
-        HistoryRepository(database.historyDao())
+        HistoryRepository(database, database.historyDao())
     }
 
     val gamesBackupRepository: GamesBackupRepository by lazy {

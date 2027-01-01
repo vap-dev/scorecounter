@@ -16,8 +16,8 @@ android {
         applicationId = "com.vap.scorecounter"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.2.6"
+        versionCode = 10
+        versionName = "1.2.7"
         buildConfigField("String", "DEVELOPER_NAME", "\"V@P\"")
         buildConfigField("long", "BUILD_TIME", "${System.currentTimeMillis()}L")
     }

@@ -1,6 +1,8 @@
 package com.vap.scorecounter.ui.history
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +40,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vap.scorecounter.data.HistoryCsvImportException
+import com.vap.scorecounter.data.HistoryImportResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,6 +58,34 @@ fun HistoryScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val records = (uiState as? HistoryListUiState.Content)?.records.orEmpty()
+    var importBusy by remember { mutableStateOf(false) }
+    val openCsv = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            importBusy = true
+            try {
+                val csv = HistoryCsvFile.read(context, uri)
+                val result = viewModel.importCsv(csv)
+                Toast.makeText(context, importMessage(result), Toast.LENGTH_LONG).show()
+            } catch (exception: HistoryCsvImportException) {
+                Toast.makeText(
+                    context,
+                    exception.message ?: "Некорректный CSV",
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (_: Exception) {
+                Toast.makeText(
+                    context,
+                    "Не удалось импортировать CSV",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                importBusy = false
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -65,6 +97,21 @@ fun HistoryScreen(
                     }
                 },
                 actions = {
+                    TextButton(
+                        onClick = {
+                            openCsv.launch(
+                                arrayOf(
+                                    "text/csv",
+                                    "text/plain",
+                                    "application/octet-stream",
+                                    "*/*"
+                                )
+                            )
+                        },
+                        enabled = !importBusy
+                    ) {
+                        Text("Импорт")
+                    }
                     if (records.isNotEmpty()) {
                         IconButton(onClick = {
                             val gameName = records.firstOrNull()?.gameName.orEmpty().ifBlank { "Игра" }
@@ -154,6 +201,22 @@ fun HistoryScreen(
                 }
             }
         )
+    }
+}
+
+private fun importMessage(result: HistoryImportResult): String {
+    if (result.importedRecords == 0) {
+        return if (result.skippedRows > 0) {
+            "Записи не импортированы: некорректных строк ${result.skippedRows}"
+        } else {
+            "В файле нет записей"
+        }
+    }
+    val imported = "Импортировано записей: ${result.importedRecords}"
+    return if (result.skippedRows > 0) {
+        "$imported, пропущено строк: ${result.skippedRows}"
+    } else {
+        imported
     }
 }
 
