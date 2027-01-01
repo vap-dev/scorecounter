@@ -1,7 +1,6 @@
 package com.vap.scorecounter.ui.history
 
-import android.content.Context
-import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +38,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,6 +52,7 @@ fun HistoryScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var pendingDelete by remember { mutableStateOf<HistoryRecordUi?>(null) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val records = (uiState as? HistoryListUiState.Content)?.records.orEmpty()
 
     Scaffold(
@@ -62,8 +66,26 @@ fun HistoryScreen(
                 },
                 actions = {
                     if (records.isNotEmpty()) {
-                        IconButton(onClick = { shareHistory(context, records) }) {
-                            Icon(Icons.Default.Share, contentDescription = "Поделиться историей")
+                        IconButton(onClick = {
+                            val gameName = records.firstOrNull()?.gameName.orEmpty().ifBlank { "Игра" }
+                            scope.launch {
+                                val file = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        HistoryCsvExporter.write(context, records)
+                                    }.getOrNull()
+                                }
+                                if (file == null) {
+                                    Toast.makeText(
+                                        context,
+                                        "Не удалось сформировать CSV",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    HistoryCsvExporter.share(context, file, gameName)
+                                }
+                            }
+                        }) {
+                            Icon(Icons.Default.Share, contentDescription = "Переслать CSV")
                         }
                     }
                 }
@@ -133,34 +155,6 @@ fun HistoryScreen(
             }
         )
     }
-}
-
-private fun shareHistory(context: Context, records: List<HistoryRecordUi>) {
-    val gameName = records.firstOrNull()?.gameName.orEmpty().ifBlank { "Игра" }
-    val text = buildString {
-        append("История игры «").append(gameName).append("»\n")
-        records.forEach { record ->
-            append("\n")
-            append(formatHistoryDate(record.finishedAt))
-            append("\n")
-            if (record.players.isEmpty()) {
-                append("Участники не сохранены\n")
-            } else {
-                append(
-                    record.players.joinToString("\n") { player ->
-                        "${player.name}: ${player.score}"
-                    }
-                )
-                append("\n")
-            }
-        }
-    }.trim()
-    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, "История игры «$gameName»")
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-    context.startActivity(Intent.createChooser(sendIntent, "Поделиться историей"))
 }
 
 @Composable

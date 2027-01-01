@@ -16,8 +16,8 @@ android {
         applicationId = "com.vap.scorecounter"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.2.2"
+        versionCode = 6
+        versionName = "1.2.3"
         buildConfigField("String", "DEVELOPER_NAME", "\"V@P\"")
         buildConfigField("long", "BUILD_TIME", "${System.currentTimeMillis()}L")
     }
@@ -74,5 +74,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)
 }
