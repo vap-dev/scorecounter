@@ -1,7 +1,7 @@
 # SPEC.md — Score Counter
 
-**Версия:** 1.11
-**Изменения в 1.11:** реализована итерация 11 — история игры пересылается как CSV через `FileProvider`/`ACTION_SEND`; зафиксирован формат CSV, новые разрешения не добавляются.
+**Версия:** 1.12
+**Изменения в 1.12:** исправлена кодировка CSV-экспорта истории — добавлен UTF-8 BOM (`EF BB BF`) для корректного отображения кириллицы в Google Sheets; формат с разделителем `,`, CRLF и RFC 4180 сохранён.
 **Целевое устройство:** Redmi Note 8T (Android 11 / API 30, MIUI 12.5, Snapdragon 665, 4 ГБ ОЗУ)  
 **Стек:** Kotlin, Jetpack Compose, Material 3, Coroutines, ViewModel + StateFlow, Room, DataStore Preferences, kotlinx.serialization  
 **DI:** ручной `AppContainer` (без Hilt/Koin)  
@@ -380,7 +380,7 @@ suspend fun setInitialScore(value: Int)
 
 ### Итерация 11 — Пересылка истории как CSV (реализовано)
 - В `HistoryScreen` — действие «Переслать CSV»: выгружает всю историю выбранной игры в CSV и открывает системную share-панель.
-- CSV: UTF-8 без BOM, разделитель `,`, переводы строк CRLF, заголовок `Дата,Игра,Участник,Счёт`.
+- CSV: UTF-8 с BOM (`EF BB BF`, символ `\uFEFF`) в начале файла; BOM не является частью заголовка. Разделитель `,`, переводы строк CRLF, заголовок `Дата,Игра,Участник,Счёт`.
 - Одна строка на участника; записи идут в порядке `finishedAt DESC`, участники внутри записи — в порядке снимка. Дата — локальная, в формате `dd.MM.yyyy HH:mm`.
 - Экранирование по RFC 4180: поля с запятой, кавычкой, CR или LF заключаются в двойные кавычки, кавычки внутри поля удваиваются. Запись без участников выгружается строкой с пустыми полями «Участник» и «Счёт».
 - Файл создаётся в `cacheDir/exports/scorecounter-history-<timestamp>.csv` и передаётся через `FileProvider` (`${applicationId}.fileprovider`) + `ACTION_SEND` с MIME `text/csv` и `FLAG_GRANT_READ_URI_PERMISSION`.

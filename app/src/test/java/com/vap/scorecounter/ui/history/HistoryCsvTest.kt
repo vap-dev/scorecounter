@@ -2,6 +2,7 @@ package com.vap.scorecounter.ui.history
 
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.Locale
@@ -23,7 +24,27 @@ class HistoryCsvTest {
 
     @Test
     fun `empty history contains only header`() {
-        assertEquals("Дата,Игра,Участник,Счёт\r\n", HistoryCsv.encode(emptyList()))
+        assertEquals(
+            HistoryCsv.UTF8_BOM + "Дата,Игра,Участник,Счёт\r\n",
+            HistoryCsv.encode(emptyList())
+        )
+    }
+
+    @Test
+    fun `starts with UTF-8 BOM and header does not contain it`() {
+        val content = HistoryCsv.encode(emptyList())
+
+        assertEquals(
+            listOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()),
+            content.toByteArray(Charsets.UTF_8).take(3)
+        )
+        assertTrue(content.startsWith(HistoryCsv.UTF8_BOM))
+
+        val withoutBom = content.removePrefix(HistoryCsv.UTF8_BOM)
+        assertEquals(
+            "Дата,Игра,Участник,Счёт",
+            withoutBom.substringBefore("\r\n")
+        )
     }
 
     @Test
@@ -37,7 +58,7 @@ class HistoryCsvTest {
             )
         )
 
-        val expected = "Дата,Игра,Участник,Счёт\r\n" +
+        val expected = HistoryCsv.UTF8_BOM + "Дата,Игра,Участник,Счёт\r\n" +
             "${formatHistoryDate(timestamp)},Покер,Иван,10\r\n"
 
         assertEquals(expected, HistoryCsv.encode(records))
@@ -54,7 +75,7 @@ class HistoryCsvTest {
             )
         )
 
-        val expected = "Дата,Игра,Участник,Счёт\r\n" +
+        val expected = HistoryCsv.UTF8_BOM + "Дата,Игра,Участник,Счёт\r\n" +
             "${formatHistoryDate(timestamp)}," +
             "\"Игра, \"\"А\"\"\"," +
             "\"Иван, \"\"старший\"\"\n2\",10\r\n"
@@ -67,7 +88,7 @@ class HistoryCsvTest {
         val timestamp = 1_700_000_000_000L
         val records = listOf(record(timestamp, "Покер", emptyList()))
 
-        val expected = "Дата,Игра,Участник,Счёт\r\n" +
+        val expected = HistoryCsv.UTF8_BOM + "Дата,Игра,Участник,Счёт\r\n" +
             "${formatHistoryDate(timestamp)},Покер,,\r\n"
 
         assertEquals(expected, HistoryCsv.encode(records))
@@ -82,7 +103,7 @@ class HistoryCsvTest {
             record(newer, "Покер", listOf(player("Новый", 2)))
         )
 
-        val expected = "Дата,Игра,Участник,Счёт\r\n" +
+        val expected = HistoryCsv.UTF8_BOM + "Дата,Игра,Участник,Счёт\r\n" +
             "${formatHistoryDate(newer)},Покер,Новый,2\r\n" +
             "${formatHistoryDate(older)},Покер,Старый,1\r\n"
 
